@@ -84,8 +84,9 @@ public/sfx/{manifest,index}.json   + <id>.<ext>   + CREDITS.md
 
 - **`index.json`** is the runtime lookup (`id -> path`) — **committed**.
 - **`manifest.json`** is the full debug/source dump — **committed**.
-- **The audio files themselves are gitignored** — add to `.gitignore`:
-  `public/music/*.mp3`, `public/voice/**/*.mp3`, `public/sfx/*` (keep the json + CREDITS).
+- **The audio files are committed too**, next to the json and CREDITS: they come from paid APIs, and the image
+  ships only what git has. After a sync, commit the files the manifests name; don't gitignore them.
+  `scripts/check-image.sh` fails when a manifest names a file the image lacks.
 - Identical voice lines (same hash) alias to one canonical file.
 - **Partial-progress safe:** even on a mid-batch failure, `generate.ts` rewrites `index.json`
   from what actually landed on disk, then re-throws — so partial syncs stay usable.
@@ -230,7 +231,7 @@ ELEVENLABS_API_KEY=
 
 - Defaults are Google: music = `lyria`, voice = `chirp`, sfx = `gemini`/Lyria. Others opt-in.
 - `extract` and `check` are offline; **only `sync` spends money and never runs unsolicited.**
-- Audio files gitignored; `manifest.json` + `index.json` committed.
+- Audio files committed with `manifest.json` + `index.json`; the image check fails on a named file that's missing.
 - Cache keys bake in the provider model (music/voice); SFX curated keys are prompt-stable.
 - Partial-progress safe: rewrite `index.json` from disk even on mid-batch failure.
 - Run `./ai-pipeline.sh check` at the end of any task touching audio; present the missing list
