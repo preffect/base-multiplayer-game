@@ -258,9 +258,9 @@ A game made before this calls `startProductionMcp` in its `index.ts` after `serv
 
 A game deploys to the platform as one service: preffect-home's `docs/deploying-an-app.md` has the steps. The `Dockerfile` builds the server and client, and the image runs the built server, which also serves the built client when `GAME_CLIENT_DIR` names it (`packages/server/src/platform/client-files.ts`). So the page, `/api` and the WebSocket at `/ws` are one port on one origin, as the client expects. Neither MCP is mounted: the image sets no `DEBUG_MCP` or `MCP_PORT`.
 
-The image runs as user 65532, with no package manager left in it. `scripts/check-image.sh` builds it and runs it as the platform does: read-only, with no capabilities and `PORT` set. It checks health, the page, a client-side route, that both MCP paths answer 404, and a WebSocket at `/ws`. CI runs it (`.github/workflows/image.yml`). It needs Docker, so it doesn't run inside a dev pod.
+The image runs as user 65532, with no package manager left in it. `scripts/check-image.sh` builds it and runs it as the platform does: read-only, with no capabilities and `PORT` set. It checks health, the page, a client-side route, that both MCP paths answer 404, and a WebSocket at `/ws`, and that every audio file the client's `index.json` and `manifest.json` files name is in the image (`scripts/check-media.mjs`). CI runs it (`.github/workflows/image.yml`). It needs Docker, so it doesn't run inside a dev pod.
 
-A top-level `public/`, for a client whose `angular.json` takes assets from it, goes into the build when the game has one. Files `.gitignore` leaves out, such as generated audio, aren't in the image.
+A top-level `public/`, for a client whose `angular.json` takes assets from it, goes into the build when the game has one. Files `.gitignore` leaves out aren't in the image, so a game commits its generated audio (music, voices, sound effects) with the manifests that name it, and the image check fails on a named file that's missing. A game whose manifests run ahead of its generated audio sets `MEDIA_CHECK=report` in `scripts/check-image.env` to only warn.
 
 A game made before this gets the owned files by `preffect-dev sync-template`, and then needs two changes of its own, as a sync never touches dependencies or `index.ts`:
 

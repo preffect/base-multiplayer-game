@@ -43,6 +43,7 @@ owned .github/workflows/claude-hooks.yml
 owned Dockerfile
 owned .dockerignore
 owned scripts/check-image.sh
+owned scripts/check-media.mjs
 owned .devcontainer/Dockerfile
 owned .devcontainer/devcontainer.json
 owned .devcontainer/.tmux.conf

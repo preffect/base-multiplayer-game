@@ -2,7 +2,9 @@
 # Builds the game's prod image and runs it as the platform does: as user 65532, read-only with an empty /tmp, no
 # capabilities, PORT set, and an empty writable /data, where the platform mounts a game's data volume. It must serve
 # the page, answer /api/health, and accept a WebSocket at /ws. A game whose server needs settings to start, such as
-# where its data goes, lists test values in scripts/check-image.env (KEY=value lines), which the run takes.
+# where its data goes, lists test values in scripts/check-image.env (KEY=value lines), which the run takes. Every
+# audio file the client's index.json and manifest.json files name must be in the image (scripts/check-media.mjs); a
+# game whose manifests run ahead of its generated audio sets MEDIA_CHECK=report there to only warn.
 # Template-owned. CI runs it (.github/workflows/image.yml); it needs Docker, so not inside a dev pod.
 #
 #   scripts/check-image.sh [image name]
@@ -12,6 +14,8 @@ IMAGE="${1:-game:check}"
 PORT=8080
 PLATFORM_USER=65532:65532
 SETTINGS_FILE=scripts/check-image.env
+# Where the Dockerfile puts the client's files (GAME_CLIENT_DIR).
+CLIENT_DIR=/app/client
 TRIES=30
 failures=0
 check() { # check <label> <wanted> <got>
@@ -25,6 +29,10 @@ check "and has no package manager" none \
 
 settings=()
 if [[ -f "$SETTINGS_FILE" ]]; then settings=(--env-file "$SETTINGS_FILE"); fi
+media="$(docker run --rm -i "${settings[@]}" --entrypoint node "$IMAGE" --input-type=module - "$CLIENT_DIR" <scripts/check-media.mjs)"
+if [[ "$media" == "report only: "* ]]; then echo "note  ${media#report only: }"
+else check "Every audio file its manifests name is in the image" "" "$media"; fi
+
 container="$(docker run --detach --read-only --tmpfs /tmp --tmpfs "/data:uid=${PLATFORM_USER%%:*},gid=${PLATFORM_USER##*:}" \
   --user "$PLATFORM_USER" --cap-drop ALL --security-opt no-new-privileges "${settings[@]}" --env "PORT=$PORT" \
   --publish "127.0.0.1::$PORT" "$IMAGE")"
