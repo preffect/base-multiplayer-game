@@ -29,6 +29,8 @@ check "and has no package manager" none \
 
 settings=()
 if [[ -f "$SETTINGS_FILE" ]]; then settings=(--env-file "$SETTINGS_FILE"); fi
+check "check-media.mjs holds in the image's node" "" \
+  "$(docker run --rm -i --entrypoint node "$IMAGE" --input-type=module - --self-test <scripts/check-media.mjs)"
 media="$(docker run --rm -i "${settings[@]}" --entrypoint node "$IMAGE" --input-type=module - "$CLIENT_DIR" <scripts/check-media.mjs)"
 if [[ "$media" == "report only: "* ]]; then echo "note  ${media#report only: }"
 else check "Every audio file its manifests name is in the image" "" "$media"; fi
