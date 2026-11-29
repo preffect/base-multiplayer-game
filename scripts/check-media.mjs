@@ -8,7 +8,7 @@
 // A path starting with / is from the client folder (the page's root), any other from the JSON file's own folder.
 // It prints nothing when every file is there, else how many are missing and the first few; it exits 0 either way, so
 // the caller decides. A game whose manifests run ahead of its generated files sets MEDIA_CHECK=report to warn only.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const AUDIO = /\.(mp3|ogg|wav|flac|m4a|opus|aac|webm)$/i;
