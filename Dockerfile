@@ -19,8 +19,10 @@ COPY packages ./packages
 RUN --mount=type=bind,target=/context for folder in public patches; do \
     if [ -d "/context/$folder" ]; then cp -a "/context/$folder" "./$folder"; fi; \
   done
-# Built with everything, then installed again with production dependencies only.
-RUN pnpm install --frozen-lockfile && pnpm -r build \
+# Built with everything, then installed again with production dependencies only. Angular's build runs one worker,
+# not its default of up to four, each with its own heap: that takes a cold build from about 2.1 GiB to 1.5 GiB, in the
+# same time, so it fits the cluster's 2Gi buildkitd (measured 29 Nov). A Vite client ignores it.
+RUN pnpm install --frozen-lockfile && NG_BUILD_MAX_WORKERS=1 pnpm -r build \
   && rm -rf node_modules packages/*/node_modules && pnpm install --prod --frozen-lockfile --offline
 # What runs: the dependencies, every built package but the client (shared, the server, and any other a game's server
 # imports), and the client's files: Angular's build puts them in dist/browser, Vite's in dist. A package with no
