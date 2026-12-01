@@ -15,20 +15,20 @@ and read only that line range (`sed -n 'start,endp' docs/FILE.md`). Regenerate a
 - **7. Acceptance criteria** (L99–105): An asset is accepted only when every box in §6 is checked AND a reviewer can pass the legibility test on it.
 - **8. Good vs. lazy (concrete)** (L106–125): GOOD — a fuel canister: radial drop shadow → vertical gradient cylinder body → black label band with a stenciled tag → steel regulator dial with a needle → colored valve handle → pulsing pressure-gauge LED with halo → dark outline.
 
-## AUDIO-PIPELINE.md (237 lines)
+## AUDIO-PIPELINE.md (238 lines)
 
-- **Audio Pipeline (Music + Voice + SFX)** (L1–237): Reusable AI-audio asset pipeline for games built from this template, modeled on the reference pipeline.
+- **Audio Pipeline (Music + Voice + SFX)** (L1–238): Reusable AI-audio asset pipeline for games built from this template, modeled on the reference pipeline.
 - **When to offer audio (prompt the user)** (L20–34): Audio generation costs money, so it is always user-initiated — but you must proactively offer it at the two moments a game gains audio-worthy content:
 - **1. The `check | sync` model** (L35–60): One bash wrapper, `./ai-pipeline.sh`, fronts everything.
 - **2. Cache keys (provider model is baked in)** (L61–76): `MUSIC_MODEL_BY_PROVIDER[provider]`.
-- **3. Outputs, manifests, git** (L77–94): `public/music/*.mp3`, `public/voice//*.mp3`, `public/sfx/*` (keep the json + CREDITS).
-- **4. Provider matrix** (L95–126)
-  - **Music** (L97–105): Precedence: `--provider` > `MUSIC_PROVIDER` env > `DEFAULT_MUSIC_PROVIDER` (`lyria`).
-  - **Voice (per-NPC config in `tools/voice/voices.ts`, not a sync-time flag)** (L106–126): Defaults to enforce when porting the tools:
-- **5. SFX prompt authoring (curated-first)** (L127–143): generators are unreliable for short impacts.
-- **6. `ai-pipeline.sh` (ship this skeleton at the repo root, Google default)** (L144–202): Backing `pnpm` scripts (in root `package.json`): `music:extract|sync|sync:dry|prune`, `voice:extract|sync|sync:dry|prune`, `sfx:extract|sync|prune`, each `tsx tools/<kind>/<script>.ts`.
-- **7. `.env.example` keys to add** (L203–228): Add these to the template's `.env.example` (copy to `.env`, which is gitignored).
-- **8. Pipeline invariants (enforce)** (L229–237): and ask before `sync`.
+- **3. Outputs, manifests, git** (L77–95): ships only what git has.
+- **4. Provider matrix** (L96–127)
+  - **Music** (L98–106): Precedence: `--provider` > `MUSIC_PROVIDER` env > `DEFAULT_MUSIC_PROVIDER` (`lyria`).
+  - **Voice (per-NPC config in `tools/voice/voices.ts`, not a sync-time flag)** (L107–127): Defaults to enforce when porting the tools:
+- **5. SFX prompt authoring (curated-first)** (L128–144): generators are unreliable for short impacts.
+- **6. `ai-pipeline.sh` (ship this skeleton at the repo root, Google default)** (L145–203): Backing `pnpm` scripts (in root `package.json`): `music:extract|sync|sync:dry|prune`, `voice:extract|sync|sync:dry|prune`, `sfx:extract|sync|prune`, each `tsx tools/<kind>/<script>.ts`.
+- **7. `.env.example` keys to add** (L204–229): Add these to the template's `.env.example` (copy to `.env`, which is gitignored).
+- **8. Pipeline invariants (enforce)** (L230–238): and ask before `sync`.
 
 ## ENGINEERING.md (292 lines)
 

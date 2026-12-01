@@ -185,9 +185,9 @@ Then open two browser tabs at the client to exercise the lobby → create → jo
 
 ## MCP visibility (`/debug-mcp`)
 
-The server exposes an HTTP MCP endpoint (`game-debug`) at `http://localhost:4400/debug-mcp`
-(configured in `.mcp.json`). It is a dev tool, and this section is the one description of who can
-reach it (the code is `packages/server/src/mcp/debug-mcp-http.ts` and `loopback-guard.ts`):
+The server exposes an HTTP MCP endpoint at `http://localhost:4400/debug-mcp`. It is a dev tool, and
+this section is the one description of who can reach it (the code is
+`packages/server/src/mcp/debug-mcp-http.ts` and `loopback-guard.ts`):
 
 - **Dev only.** It is mounted only when `DEBUG_MCP=1`. The server's `dev` script sets that by
   default, so `pnpm dev` and `./run.sh` have it; `DEBUG_MCP=0 ./run.sh` turns it off. `start` does
@@ -205,6 +205,21 @@ reach it (the code is `packages/server/src/mcp/debug-mcp-http.ts` and `loopback-
   address is refused.
 - **POST only.** GET and DELETE answer 405: in the SDK's stateless mode there is no stream to open
   or session to end.
+
+**Claude Code reaches it through a bridge.** `.mcp.json`'s `game-debug` is `scripts/mcp-bridge.mjs`, a stdio MCP server
+with no dependencies. Claude Code connects to its MCP servers only when a session starts, so pointed straight at the
+endpoint it would miss a game that started later or restarted. The bridge is always connected instead:
+
+- It lists the game's tools: live when the game answers, else the last list the game served (`.dev/debug-mcp-tools.json`)
+  or the committed `debug-mcp-tools.json`, whichever is newer.
+- Each call goes to the endpoint fresh, over loopback, so it adds no network exposure. A call made while the server
+  restarts waits up to 20 s for it. With the game down, the call is a tool error that says to run `./dev.sh`.
+- When the game's tool list changes, it sends `notifications/tools/list_changed`.
+- `node scripts/mcp-bridge.mjs --snapshot` (game running) rewrites `debug-mcp-tools.json`, and `--list` prints what
+  it would serve. CI (`.github/workflows/debug-mcp-tools.yml`) starts the game with `./dev.sh` and fails when the
+  committed list differs from the game's.
+
+The endpoint itself is unchanged, for curl and anything else that calls it directly.
 
 Claude Code can inspect live state via tools such as:
 

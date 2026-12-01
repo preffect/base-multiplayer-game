@@ -43,6 +43,13 @@ owned .github/workflows/claude-hooks.yml
 owned .github/workflows/dev-check.yml
 owned dev.sh
 owned scripts/dev-check.mjs
+# The debug MCP for Claude Code: a stdio bridge to the game's /debug-mcp, connected whether the game runs or not.
+owned scripts/mcp-bridge.mjs
+owned scripts/mcp-bridge.test.mjs
+owned scripts/lib/mcp-bridge-server.mjs
+owned scripts/lib/mcp-tool-lists.mjs
+owned scripts/lib/mcp-upstream.mjs
+owned .github/workflows/debug-mcp-tools.yml
 owned Dockerfile
 owned .dockerignore
 owned scripts/check-image.sh
