@@ -6,7 +6,7 @@ import { CACHE_FILE, normalizeTools, offlineTools, sameTools, writeJsonAtomicall
 import { BRIDGE_VERSION, GameDownError, PROTOCOL_VERSIONS, Upstream } from './mcp-upstream.mjs';
 
 const STATUS_TOOL = 'debug_mcp_status';
-export const START_HINT = 'run ./dev.sh to start it (./dev.sh status says what runs, ./dev.sh logs why it stopped)';
+export const START_HINT = 'Start it with ./dev.sh (./dev.sh status says what runs, ./dev.sh logs why it stopped)';
 
 const seconds = (name, fallback) => {
   const value = Number(process.env[name]);
@@ -43,7 +43,7 @@ export class Bridge {
         name: STATUS_TOOL,
         description:
           `Whether the game's debug MCP (${this.upstream.url}) answers. The game's own debug tools appear here ` +
-          `once it has run: ${START_HINT}.`,
+          `once it has run. ${START_HINT}.`,
         inputSchema: { type: 'object', properties: {} },
       },
     ];
@@ -121,10 +121,14 @@ export class Bridge {
   }
 
   downMessage(reason) {
-    return (
-      `The game isn't running: its debug MCP at ${this.upstream.url} doesn't answer (${reason}). ${START_HINT}, ` +
-      'then call the tool again. The tools stay connected; no restart of Claude Code is needed.'
-    );
+    const again = 'then call the tool again. The tools stay connected; no restart of Claude Code is needed.';
+    if (existsSync(join(this.root, '.dev', 'server.pid'))) {
+      return (
+        `The game doesn't answer yet: its debug MCP at ${this.upstream.url} gave ${reason}. ./dev.sh has started ` +
+        `it, so it may still be starting: ./dev.sh status says where it is, ./dev.sh logs why it failed; ${again}`
+      );
+    }
+    return `The game isn't running: its debug MCP at ${this.upstream.url} gave ${reason}. ${START_HINT}, ${again}`;
   }
 
   async status() {
@@ -180,7 +184,7 @@ export class Bridge {
           serverInfo: { name: this.name, version: BRIDGE_VERSION },
           instructions:
             `${this.name}: the game's debug tools, always connected. Each call goes to the running game; if the ` +
-            `game isn't running, the call says so: ${START_HINT}. Never conclude a tool is missing because the ` +
+            `game isn't running, the call says so. ${START_HINT}. Never conclude a tool is missing because the ` +
             'game is down.',
         };
       }
