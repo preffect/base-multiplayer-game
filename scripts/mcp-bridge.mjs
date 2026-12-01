@@ -26,6 +26,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { Bridge, START_HINT } from './lib/mcp-bridge-server.mjs';
 import {
   SNAPSHOT_FILE,
   normalizeTools,
@@ -36,7 +37,6 @@ import {
   toolDiff,
   writeJsonAtomically,
 } from './lib/mcp-tool-lists.mjs';
-import { Bridge, START_HINT } from './lib/mcp-bridge-server.mjs';
 import { GameDownError, Upstream } from './lib/mcp-upstream.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -96,7 +96,7 @@ function serve(options) {
   const ready = bridge.start().catch((error) => bridge.log(`start: ${error.message}`));
   process.on('uncaughtException', (error) => bridge.log(`uncaught: ${error.stack ?? error}`));
   process.on('unhandledRejection', (error) => bridge.log(`unhandled: ${error?.stack ?? error}`));
-  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  const lines = createInterface({ input: process.stdin, crlfDelay: Number.POSITIVE_INFINITY });
   lines.on('line', async (line) => {
     if (!line.trim()) return;
     let message;

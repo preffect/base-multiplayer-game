@@ -22,7 +22,9 @@ function startGame(port, tools, { session = false } = {}) {
   const sessions = new Set();
   const server = http.createServer((req, res) => {
     let body = '';
-    req.on('data', (chunk) => (body += chunk));
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
     req.on('end', () => {
       const message = JSON.parse(body);
       const reply = (status, payload, headers = {}) => {
@@ -84,7 +86,9 @@ function startBridge(port, root) {
   const notifications = [];
   let nextId = 1;
   let stderr = '';
-  child.stderr.on('data', (chunk) => (stderr += chunk));
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
   createInterface({ input: child.stdout }).on('line', (line) => {
     const message = JSON.parse(line);
     if (message.id !== undefined && waiting.has(message.id)) waiting.get(message.id)(message);
@@ -112,7 +116,9 @@ function scratchRoot() {
   roots.push(root);
   return root;
 }
-after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
+after(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
 
 const names = (reply) => reply.result.tools.map((t) => t.name).sort();
 

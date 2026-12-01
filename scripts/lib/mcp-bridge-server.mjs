@@ -41,9 +41,10 @@ export class Bridge {
     return [
       {
         name: STATUS_TOOL,
-        description:
-          `Whether the game's debug MCP (${this.upstream.url}) answers. The game's own debug tools appear here ` +
-          `once it has run. ${START_HINT}.`,
+        description: [
+          `Whether the game's debug MCP (${this.upstream.url}) answers.`,
+          `The game's own debug tools appear here once it has run. ${START_HINT}.`,
+        ].join(' '),
         inputSchema: { type: 'object', properties: {} },
       },
     ];
@@ -123,10 +124,11 @@ export class Bridge {
   downMessage(reason) {
     const again = 'then call the tool again. The tools stay connected; no restart of Claude Code is needed.';
     if (existsSync(join(this.root, '.dev', 'server.pid'))) {
-      return (
-        `The game doesn't answer yet: its debug MCP at ${this.upstream.url} gave ${reason}. ./dev.sh has started ` +
-        `it, so it may still be starting: ./dev.sh status says where it is, ./dev.sh logs why it failed; ${again}`
-      );
+      return [
+        `The game doesn't answer yet: its debug MCP at ${this.upstream.url} gave ${reason}.`,
+        `./dev.sh has started it, so it may still be starting: ./dev.sh status says where it is, ./dev.sh logs why`,
+        `it failed; ${again}`,
+      ].join(' ');
     }
     return `The game isn't running: its debug MCP at ${this.upstream.url} gave ${reason}. ${START_HINT}, ${again}`;
   }
@@ -182,10 +184,11 @@ export class Bridge {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: true } },
           serverInfo: { name: this.name, version: BRIDGE_VERSION },
-          instructions:
-            `${this.name}: the game's debug tools, always connected. Each call goes to the running game; if the ` +
-            `game isn't running, the call says so. ${START_HINT}. Never conclude a tool is missing because the ` +
+          instructions: [
+            `${this.name}: the game's debug tools, always connected. Each call goes to the running game; if the`,
+            `game isn't running, the call says so. ${START_HINT}. Never conclude a tool is missing because the`,
             'game is down.',
+          ].join(' '),
         };
       }
       case 'ping':

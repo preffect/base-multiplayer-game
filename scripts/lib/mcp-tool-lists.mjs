@@ -46,9 +46,11 @@ export function writeJsonAtomically(path, value) {
 
 export function snapshotBody(tools) {
   return {
-    about:
-      "The game's debug MCP tools, which scripts/mcp-bridge.mjs serves while the game isn't running. Regenerate with " +
-      'the game running (./dev.sh): node scripts/mcp-bridge.mjs --snapshot. CI fails when it drifts from the game.',
+    about: [
+      "The game's debug MCP tools, which scripts/mcp-bridge.mjs serves while the game isn't running.",
+      'Regenerate with the game running (./dev.sh): node scripts/mcp-bridge.mjs --snapshot.',
+      'CI fails when it drifts from the game.',
+    ].join(' '),
     tools: normalizeTools(tools),
   };
 }
