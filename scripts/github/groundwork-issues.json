@@ -112,7 +112,7 @@
     },
     {
       "key": "C1",
-      "title": "Team: extend the .claude/agents/ role definitions with the full roster, artifacts, tools and handoffs",
+      "title": "Team: extend .claude/commands/team.md with the full roster, artifacts, tools and handoffs",
       "milestone": "M0 Setup",
       "labels": ["area:team", "priority:p0", "role:team-lead"],
       "body": "Roles: team-lead, architect, engineer, game-designer, graphics-designer, ui-designer, audio-designer, code-qa, gameplay-qa, graphics-qa, devops, perf-engineer. For each: spawn params, responsibilities, the **artifact** it owns, the **tools** it uses (Playwright MCP, {slug}-debug MCP, `gh`, `pnpm qa:diff`), handoffs, definition of done. Every prompt cites `docs/WORKFLOW.md` and the review process. Keep the architect/engineer 'must agree before coding' rule.\n\n**Acceptance:** dry run on a trivial task completes through all roles."
