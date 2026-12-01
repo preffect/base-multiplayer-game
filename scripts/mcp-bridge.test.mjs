@@ -10,7 +10,9 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parseArgs, parseMessages, sameTools, toolDiff } from './mcp-bridge.mjs';
+import { sameTools, toolDiff } from './lib/mcp-tool-lists.mjs';
+import { parseMessages } from './lib/mcp-upstream.mjs';
+import { parseArgs } from './mcp-bridge.mjs';
 
 const BRIDGE = join(dirname(fileURLToPath(import.meta.url)), 'mcp-bridge.mjs');
 const tool = (name, description = name) => ({ name, description, inputSchema: { type: 'object', properties: {} } });
