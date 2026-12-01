@@ -1,0 +1,21 @@
+# The game runs through one origin (./dev.sh): the client's dev server on 4300 proxies the game server's HTTP and
+# WebSocket, allows Coder's app hosts, and the client never hard-codes a localhost URL. Fails a change that breaks
+# any of that, which would leave the game unplayable through a Coder workspace's Dev server button. Template-owned.
+name: dev-check
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dev-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./dev.sh check --static

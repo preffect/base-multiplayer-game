@@ -38,7 +38,26 @@
 ./validate.sh all --fresh             # ignore the content-addressed result cache (docs/ENGINEERING.md §1)
 ```
 
-### Running the dev servers
+### Running the game: `./dev.sh`
+
+```bash
+./dev.sh                # start the game server + client, detached; already running → says so. Prints the URLs.
+./dev.sh status         # what runs, and whether :4300 still carries the page, the server's HTTP and its socket
+./dev.sh logs [N]       # the last N lines of .dev/server.log and .dev/client.log
+./dev.sh stop           # stop both (./dev.sh restart after a change the server doesn't pick up)
+./dev.sh smoke          # headless Chrome loads the game and must open the game socket (needs Chrome in the container)
+```
+
+- **One origin, port 4300:** the client's dev server serves the page and proxies the game server's `/api` and `/ws`
+  (`packages/client/proxy.conf.json`), so the client only ever uses its own origin (`location.host`), never a
+  `localhost:<port>` URL. `./dev.sh check --static` (CI) fails if that stops being true.
+- **You (the agent) test at http://127.0.0.1:4300** — curl, the debug MCP, or `./dev.sh smoke`.
+- **The owner plays through Coder:** the workspace's **Dev server (4300)** button opens
+  `https://dev--<workspace>--<owner>.coder.preffect-ks.preffect-home.net` (`$DEV_URL`), which reaches the same :4300.
+- The processes outlive your shell; their logs are `.dev/server.log` and `.dev/client.log`. This game's part of it
+  (commands, ports, paths) is `dev.conf`; `dev.sh` is the template's, the same in every game.
+
+### Running the dev servers on their own ports (`./run.sh`)
 
 ```bash
 ./run.sh                # start server (4400) + Angular client (4402)

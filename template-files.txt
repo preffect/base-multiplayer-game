@@ -40,6 +40,9 @@ owned scripts/github/main-ruleset.json
 owned .github/workflows/pr-links-issue.yml
 owned .github/workflows/image.yml
 owned .github/workflows/claude-hooks.yml
+owned .github/workflows/dev-check.yml
+owned dev.sh
+owned scripts/dev-check.mjs
 owned Dockerfile
 owned .dockerignore
 owned scripts/check-image.sh
@@ -94,6 +97,7 @@ shared run.sh
 shared vitest.tiers.ts
 shared .jscpd.json
 shared .mcp.json
+shared dev.conf
 
 retired new-game.sh
 retired presetup.sh
