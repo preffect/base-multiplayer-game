@@ -41,13 +41,16 @@
 ### Running the game: `./dev.sh`
 
 ```bash
-./dev.sh                # start the game server + client, detached; already running → says so. Prints the URLs.
-./dev.sh status         # what runs, and whether :4300 still carries the page, the server's HTTP and its socket
-./dev.sh logs [N]       # the last N lines of .dev/server.log and .dev/client.log
+./dev.sh                # start the game server + client, detached; returns in seconds and prints the URLs
+./dev.sh status         # starting / ready / failed; when ready, whether :4300 carries the page, HTTP and socket
+./dev.sh wait [S]       # only when you need it ready now: waits up to S s (default 120), non-zero + logs if not
+./dev.sh logs [N]       # the last N lines of .dev/prepare.log, server.log and client.log
 ./dev.sh stop           # stop both (./dev.sh restart after a change the server doesn't pick up)
 ./dev.sh smoke          # headless Chrome loads the game at :4300 and must open the game socket and get its handshake
 ```
 
+- **Don't sit waiting for it:** `./dev.sh` hands your shell back while the game builds (a first start can take
+  minutes). Keep talking to the owner; run `./dev.sh wait` (or `status`) only when you need it ready.
 - **See the game in a browser yourself:** `./dev.sh smoke` (after `./dev.sh`) is the proof the game loads and connects:
   it loads http://127.0.0.1:4300 in the image's headless Chrome (`$CHROME_BIN`, from dev-base), prints the socket's
   frames and the page's errors, and fails if the socket never opens. For screenshots and clicking through, use the
@@ -59,7 +62,8 @@
 - **You (the agent) test at http://127.0.0.1:4300** — curl, the debug MCP, or `./dev.sh smoke`.
 - **The owner plays through Coder:** the workspace's **Play game** button opens
   `https://dev--<workspace>--<owner>.coder.preffect-ks.preffect-home.net` (`$DEV_URL`), which reaches the same :4300.
-- The processes outlive your shell; their logs are `.dev/server.log` and `.dev/client.log`. This game's part of it
+- The processes outlive your shell; their logs are `.dev/prepare.log` (dev.conf's `dev_prepare`, run
+  inside the detached start), `.dev/server.log` and `.dev/client.log`. This game's part of it
   (commands, ports, paths) is `dev.conf`; `dev.sh` is the template's, the same in every game.
 
 ### Running the dev servers on their own ports (`./run.sh`)

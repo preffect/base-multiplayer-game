@@ -4,14 +4,17 @@
 # the Coder workspace's "Play game" button (DEV_URL, set by the workspace template) for the owner. Both processes run
 # detached with their logs in .dev/, so they outlive the shell that started them.
 #
-#   ./dev.sh [start]       start, or say it is already running; prints the URLs either way
+#   ./dev.sh [start]       start it detached and return in seconds (or say it's already running / still starting);
+#                          prints the URLs. It is ready later: ./dev.sh status shows starting / ready / failed
+#   ./dev.sh wait [S]      wait up to S seconds (default 120) until it's ready, then run the checks; non-zero with the
+#                          logs' ends if it failed or isn't ready in time. Only when you need it ready now
 #   ./dev.sh stop          stop both
 #   ./dev.sh restart       stop, then start (after a change the dev server doesn't pick up by itself)
-#   ./dev.sh status        what runs, and whether 4300 still carries the page, the server's HTTP and its socket
-#   ./dev.sh logs [N]      the last N (default 80) lines of both logs (.dev/client.log, .dev/server.log)
+#   ./dev.sh status        starting / ready / failed, and when ready whether 4300 carries the page, HTTP and socket
+#   ./dev.sh logs [N]      the last N (default 80) lines of the logs (.dev/prepare.log, server.log, client.log)
 #   ./dev.sh check         status's checks, with the Host and Origin of a Coder app; exits non-zero on a failure
-#   ./dev.sh check --static  no processes: the dev proxy and Coder hosts are configured, and the client has no
-#                          hard-coded localhost URL (CI runs this)
+#   ./dev.sh check --static  no game: the dev proxy and Coder hosts are configured, the client has no hard-coded
+#                          localhost URL, and start returns without waiting (CI runs this)
 #   ./dev.sh smoke         a headless browser loads the game at 127.0.0.1:4300 and must open the game socket
 #
 # Template-owned (base-multiplayer-game, template-files.txt): the same in every game. The game's own part is dev.conf.
@@ -21,8 +24,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
 # dev.conf: GAME_NAME, GAME_SERVER_PORT, GAME_SOCKET_PATH, dev_server_cmd and dev_client_cmd (both run with DEV_PORT and
-# GAME_SERVER_PORT exported); optional dev_prepare (run first, in the foreground), GAME_SOCKET_QUERY, GAME_HTTP_PATH, DEV_SMOKE_PATH, DEV_READY_TIMEOUT, and for
-# the static check DEV_CLIENT_SRC, DEV_PROXY_CONFIG, DEV_HOSTS_CONFIG and DEV_STATIC_REQUIRE ("<file>:<text>" entries).
+# GAME_SERVER_PORT exported); optional dev_prepare (run first, inside the detached server launch: a long one, such as
+# generating assets, never holds up ./dev.sh), GAME_SOCKET_QUERY, GAME_HTTP_PATH, DEV_SMOKE_PATH, DEV_WAIT_TIMEOUT
+# (wait's default, 120), and for the static check DEV_CLIENT_SRC, DEV_PROXY_CONFIG, DEV_HOSTS_CONFIG and DEV_STATIC_REQUIRE ("<file>:<text>" entries).
 # shellcheck source=/dev/null
 source "$ROOT/dev.conf"
 
@@ -31,7 +35,7 @@ export DEV_PORT GAME_SERVER_PORT
 GAME_SOCKET_QUERY="${GAME_SOCKET_QUERY:-}"
 GAME_HTTP_PATH="${GAME_HTTP_PATH:-}"
 DEV_SMOKE_PATH="${DEV_SMOKE_PATH:-/}"
-DEV_READY_TIMEOUT="${DEV_READY_TIMEOUT:-300}"
+DEV_WAIT_TIMEOUT="${DEV_WAIT_TIMEOUT:-120}"
 [[ -n "${DEV_STATIC_REQUIRE+set}" ]] || DEV_STATIC_REQUIRE=()
 # Coder serves a workspace app at <app>--<workspace>--<owner>.<wildcard domain>; the checks send such a Host.
 CODER_APP_DOMAIN=coder.preffect-ks.preffect-home.net
@@ -109,7 +113,7 @@ print_urls() {
   else
     echo "  Owner: the workspace's \"Play game\" button in Coder (on this machine: ${AGENT_URL})"
   fi
-  echo "  Logs:  .dev/client.log  .dev/server.log   (./dev.sh logs)"
+  echo "  Logs:  .dev/prepare.log  .dev/server.log  .dev/client.log   (./dev.sh logs)"
   echo "  Stop:  ./dev.sh stop"
 }
 
@@ -146,79 +150,128 @@ do_stop() {
   $any || echo "  $GAME_NAME was not running (from dev.sh)."
 }
 
-launch() { # <name> <function>
+launch() { # <name>
   local id
   id="$ROOT:$1:$(date +%s%N):$RANDOM"
   mkdir -p "$STATE"
   : > "$STATE/$1.log"
   # setsid: its own session and process group, which stop kills whole; nohup and the redirections: it outlives the
-  # shell, the terminal and the agent's tool call that started it. The root and the function go in as arguments, so
-  # no path is ever parsed as shell code.
-  # shellcheck disable=SC2016 # expanded by the child bash, from its arguments
-  DEV_SH_ID="$id" setsid nohup bash -c 'cd "$1" && source ./dev.conf && "$2"' dev.sh "$ROOT" "$2" \
-    >> "$STATE/$1.log" 2>&1 < /dev/null &
+  # shell, the terminal and the agent's tool call that started it. It runs this script's own __run, so no path or
+  # command is ever parsed as shell code here.
+  DEV_SH_ID="$id" setsid nohup "$ROOT/dev.sh" __run "$1" >> "$STATE/$1.log" 2>&1 < /dev/null &
   echo "$! $id" > "$STATE/$1.pid"
   # Until the child has exec'd, its environment is still this shell's: wait for the id to show.
   for _ in $(seq 40); do running "$1" && return 0; sleep 0.05; done
 }
 
-do_start() {
-  if running client && running server && [[ "$(http_code "$AGENT_URL/")" == 200 ]]; then
-    echo "$GAME_NAME is already running."
-    print_urls
-    return 0
-  fi
-  if running client && running server; then
-    # Both run but the page doesn't answer yet: a start still under way (a first build). Wait for it again.
-    echo "==> $GAME_NAME is still starting (./dev.sh logs shows where it is); waiting"
-  else
-    # A half-running game (one process died) starts over whole.
-    if running client || running server; then
-      echo "==> Restarting $GAME_NAME: only part of it was running"
-      do_stop
-    fi
-    local port
-    for port in "$DEV_PORT" "$GAME_SERVER_PORT"; do
-      if listening "$port"; then
-        die "port $port is taken by something dev.sh didn't start: $(holder "$port")
-  Stop that first (another ./run.sh or dev server?), or pick another client port with DEV_PORT=<port> ./dev.sh"
-      fi
-    done
-    if declare -F dev_prepare >/dev/null; then
-      # What both need first (a shared package's build, generated assets), here so a failure stops the start.
-      echo "==> Preparing (dev.conf's dev_prepare; .dev/prepare.log)"
-      mkdir -p "$STATE"
+# Inside a launched group. The server's runs dev_prepare first (its output in .dev/prepare.log), the client's waits
+# for it; either way the start that launched them has long returned.
+run_launched() { # <name>
+  if declare -F dev_prepare >/dev/null; then
+    if [[ "$1" == server ]]; then
+      echo "dev.sh: dev_prepare (.dev/prepare.log)"
       if ! (dev_prepare) > "$STATE/prepare.log" 2>&1 < /dev/null; then
-        echo "dev.sh: dev_prepare failed. The end of .dev/prepare.log:" >&2
-        tail -n 40 "$STATE/prepare.log" >&2
+        touch "$STATE/prepare.failed"
+        echo "dev.sh: dev_prepare failed; the end of .dev/prepare.log:"
+        tail -n 20 "$STATE/prepare.log"
         exit 1
       fi
+      touch "$STATE/prepared"
+    else
+      until [[ -e "$STATE/prepared" ]]; do
+        [[ -e "$STATE/prepare.failed" ]] && { echo "dev.sh: dev_prepare failed, so the client doesn't start"; exit 1; }
+        sleep 1
+      done
     fi
-    echo "==> Starting $GAME_NAME: game server on :$GAME_SERVER_PORT, client on :$DEV_PORT"
-    launch server dev_server_cmd
-    launch client dev_client_cmd
   fi
-  local deadline=$((SECONDS + DEV_READY_TIMEOUT)) name
+  # The commands run as they would from a plain shell, not under this script's strict mode.
+  set +euo pipefail
+  if [[ "$1" == server ]]; then dev_server_cmd; else dev_client_cmd; fi
+}
+
+# stopped (nothing dev.sh started), failed (a part exited, or dev_prepare failed), preparing, starting, or ready (the
+# page answers on the dev port and the server listens).
+state() {
+  if [[ ! -f "$STATE/server.pid" && ! -f "$STATE/client.pid" ]]; then echo stopped; return; fi
+  if [[ -e "$STATE/prepare.failed" ]] || ! running server || ! running client; then echo failed; return; fi
+  if declare -F dev_prepare >/dev/null && [[ ! -e "$STATE/prepared" ]]; then echo preparing; return; fi
+  if listening "$GAME_SERVER_PORT" && [[ "$(http_code "$AGENT_URL/")" == 200 ]]; then echo ready; else echo starting; fi
+}
+
+# What went wrong: the part that's gone, and the end of its log.
+explain_failure() {
+  local name
+  if [[ -e "$STATE/prepare.failed" ]]; then
+    echo "dev.sh: dev_prepare failed. The end of .dev/prepare.log:" >&2
+    tail -n 30 "$STATE/prepare.log" >&2
+    return
+  fi
+  for name in server client; do
+    if ! running "$name"; then
+      echo "dev.sh: the $name exited. The end of .dev/$name.log:" >&2
+      tail -n 30 "$STATE/$name.log" >&2
+    fi
+  done
+}
+
+do_start() {
+  case "$(state)" in
+    ready)
+      echo "$GAME_NAME is already running and ready."
+      print_urls
+      return 0 ;;
+    preparing | starting)
+      echo "$GAME_NAME is still starting ($(state)): ./dev.sh status shows when it's ready, ./dev.sh wait waits for it."
+      print_urls
+      return 0 ;;
+    failed)
+      echo "==> $GAME_NAME had failed (a part exited); starting it over"
+      explain_failure 2>&1 | sed 's/^/    /'
+      do_stop >/dev/null ;;
+  esac
+  local port
+  for port in "$DEV_PORT" "$GAME_SERVER_PORT"; do
+    if listening "$port"; then
+      die "port $port is taken by something dev.sh didn't start: $(holder "$port")
+  Stop that first (another ./run.sh or dev server?), or pick another client port with DEV_PORT=<port> ./dev.sh"
+    fi
+  done
+  mkdir -p "$STATE"
+  rm -f "$STATE/prepared" "$STATE/prepare.failed"
+  : > "$STATE/prepare.log"
+  launch server
+  launch client
+  # A moment to catch a part that dies at once (a bad command, a missing dependency), then hand the shell back.
+  for _ in $(seq 6); do
+    [[ "$(state)" == failed ]] && { explain_failure; do_stop >/dev/null; exit 1; }
+    sleep 0.5
+  done
+  echo "==> $GAME_NAME is starting (game server on :$GAME_SERVER_PORT, client on :$DEV_PORT), detached."
+  echo "    ./dev.sh status shows when it's ready; ./dev.sh wait waits for it (only if you need it ready now)."
+  print_urls
+}
+
+do_wait() { # [seconds]
+  local limit="${1:-$DEV_WAIT_TIMEOUT}" st
+  [[ "$limit" =~ ^[0-9]+$ ]] || die "wait takes a number of seconds, not '$limit'"
+  local deadline=$((SECONDS + limit))
   while :; do
-    if listening "$GAME_SERVER_PORT" && [[ "$(http_code "$AGENT_URL/")" == 200 ]]; then break; fi
-    for name in server client; do
-      if ! running "$name"; then
-        echo "dev.sh: the $name exited while starting. The end of .dev/$name.log:" >&2
-        tail -n 40 "$STATE/$name.log" >&2
-        do_stop >/dev/null
-        exit 1
-      fi
-    done
-    if (( SECONDS > deadline )); then
-      echo "dev.sh: not ready after ${DEV_READY_TIMEOUT}s; it keeps starting in the background." \
-        "./dev.sh logs shows where it is; ./dev.sh again waits for it." >&2
+    st="$(state)"
+    case "$st" in
+      ready) break ;;
+      stopped) die "not running; start it with ./dev.sh" ;;
+      failed) explain_failure; exit 1 ;;
+    esac
+    if (( SECONDS >= deadline )); then
+      echo "dev.sh: still $st after ${limit}s; it keeps starting in the background (./dev.sh status, ./dev.sh wait)." >&2
+      do_logs 15 >&2
       exit 1
     fi
     sleep 1
   done
-  echo "==> Running. Checking the one origin:"
+  echo "$GAME_NAME is ready. Checking the one origin:"
   if ! live_checks; then
-    echo "dev.sh: running, but a check failed (above). ./dev.sh logs" >&2
+    echo "dev.sh: ready, but a check failed (above). ./dev.sh logs" >&2
     print_urls
     exit 1
   fi
@@ -226,16 +279,28 @@ do_start() {
 }
 
 do_status() {
-  local name failed=0
-  for name in server client; do
-    if running "$name"; then echo "  $name: running (process group $(group_of "$name"))"
-    else echo "  $name: not running"; failed=1; fi
-  done
-  if (( failed )); then
-    listening "$DEV_PORT" && echo "  (port $DEV_PORT is held by: $(holder "$DEV_PORT"))"
-    echo "  Start it: ./dev.sh"
-    return 1
+  local st name
+  st="$(state)"
+  case "$st" in
+    stopped)
+      echo "  stopped"
+      listening "$DEV_PORT" && echo "  (port $DEV_PORT is held by: $(holder "$DEV_PORT"))"
+      echo "  Start it: ./dev.sh"
+      return 1 ;;
+    failed)
+      echo "  failed"
+      explain_failure 2>&1 | sed 's/^/  /'
+      echo "  Start it over: ./dev.sh"
+      return 1 ;;
+  esac
+  for name in server client; do echo "  $name: running (process group $(group_of "$name"))"; done
+  if [[ "$st" != ready ]]; then
+    echo "  $st: not ready yet (./dev.sh logs shows where it is; ./dev.sh wait waits for it)"
+    print_urls
+    return 0
   fi
+  echo "  ready"
+  local failed=0
   live_checks || failed=1
   print_urls
   return "$failed"
@@ -243,10 +308,38 @@ do_status() {
 
 do_logs() { # [N]
   local lines="${1:-80}" name
-  for name in server client; do
+  for name in prepare server client; do
+    [[ "$name" == prepare ]] && ! declare -F dev_prepare >/dev/null && continue
     echo "===== .dev/$name.log ====="
     tail -n "$lines" "$STATE/$name.log" 2>/dev/null || echo "(none yet)"
   done
+}
+
+free_port() {
+  local port
+  while :; do port=$((20000 + RANDOM % 20000)); listening "$port" || { echo "$port"; return; }; done
+}
+
+start_returns_at_once() {
+  local dir began took ok=0
+  dir="$(mktemp -d)"
+  cp "$ROOT/dev.sh" "$dir/dev.sh"
+  cat > "$dir/dev.conf" <<CONF
+GAME_NAME="dev.sh self-test"
+GAME_SERVER_PORT=$(free_port)
+GAME_SOCKET_PATH=/ws
+dev_prepare() { sleep 30; }
+dev_server_cmd() { exec sleep 60; }
+dev_client_cmd() { exec sleep 60; }
+CONF
+  began=$SECONDS
+  DEV_PORT="$(free_port)" timeout 20 "$dir/dev.sh" start > "$dir/out" 2>&1 || ok=1
+  took=$((SECONDS - began))
+  (( took <= 10 )) || ok=1
+  (( ok == 0 )) || sed 's/^/          /' "$dir/out"
+  DEV_PORT=1 "$dir/dev.sh" stop > /dev/null 2>&1 || true
+  rm -rf "$dir"
+  return "$ok"
 }
 
 # CI's check, no processes: catches a dev setup that stops proxying the server through the dev port, drops Coder's
@@ -280,6 +373,10 @@ static_check() {
     if grep -qF -- "${need#*:}" "${need%%:*}" 2>/dev/null; then echo "  ok    ${need%%:*} has ${need#*:}"
     else echo "  FAIL  ${need%%:*} lacks ${need#*:} (dev.conf DEV_STATIC_REQUIRE)"; failed=1; fi
   done
+  # start must hand the shell back at once, whatever dev.conf does: run this dev.sh on a stand-in game whose
+  # dev_prepare takes 30 s, and time it.
+  if start_returns_at_once; then echo "  ok    ./dev.sh start returns at once (a 30 s dev_prepare runs detached)"
+  else echo "  FAIL  ./dev.sh start waited for the game (it must launch detached and return in seconds)"; failed=1; fi
   # A URL to localhost in the client's shipped code. Tests are exempt; a line that must keep one says dev-check: allow.
   local hits
   hits="$(grep -rnE '(https?|wss?)://(localhost|127\.0\.0\.1|0\.0\.0\.0)|(localhost|127\.0\.0\.1):[0-9]{2,5}' \
@@ -295,6 +392,8 @@ case "$cmd" in
   start) do_start ;;
   stop) echo "==> Stopping $GAME_NAME"; do_stop ;;
   restart) echo "==> Stopping $GAME_NAME"; do_stop; do_start ;;
+  wait) do_wait "${2:-}" ;;
+  __run) run_launched "$2" ;;
   status) echo "$GAME_NAME:"; do_status ;;
   logs) do_logs "${2:-}" ;;
   check)
@@ -310,6 +409,6 @@ case "$cmd" in
     require_running
     node "$ROOT/scripts/dev-check.mjs" smoke "${AGENT_URL}${DEV_SMOKE_PATH}" "$GAME_SOCKET_PATH"
     ;;
-  -h | --help | help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h | --help | help) sed -n '2,/^# Template-owned/p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$cmd' (./dev.sh help)" ;;
 esac
