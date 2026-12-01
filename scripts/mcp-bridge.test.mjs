@@ -214,4 +214,19 @@ test('helpers', () => {
   writeFileSync(join(root, 'dev.conf'), 'GAME_NAME=x\nGAME_SERVER_PORT=4410\n');
   assert.equal(parseArgs([], root).url, 'http://127.0.0.1:4410/debug-mcp');
   assert.equal(parseArgs(['--url', 'http://localhost:1/x'], root).url, 'http://localhost:1/x');
+  // The CLI modes take .mcp.json's URL for the bridge, as Claude Code starts it.
+  const args = [
+    '${CLAUDE_PROJECT_DIR:-.}/scripts/mcp-bridge.mjs',
+    '--name',
+    'g-debug',
+    '--url',
+    'http://127.0.0.1:4300/debug-mcp',
+  ];
+  writeFileSync(
+    join(root, '.mcp.json'),
+    JSON.stringify({ mcpServers: { other: { type: 'http' }, g: { command: 'node', args } } }),
+  );
+  assert.equal(parseArgs(['--check'], root).url, 'http://127.0.0.1:4300/debug-mcp');
+  assert.equal(parseArgs(['--check'], root).name, 'g-debug');
+  assert.equal(parseArgs([], root).url, 'http://127.0.0.1:4410/debug-mcp');
 });

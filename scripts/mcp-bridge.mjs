@@ -19,7 +19,8 @@
 //   node scripts/mcp-bridge.mjs --check [--wait <s>]   the running game's tools must match debug-mcp-tools.json
 //   node scripts/mcp-bridge.mjs --list         print the tool names the bridge would serve now, and where from
 //
-// --url defaults to http://127.0.0.1:<GAME_SERVER_PORT from dev.conf>/debug-mcp. MCP_BRIDGE_CALL_TIMEOUT_S (default
+// --url defaults to .mcp.json's for the bridge (in the other modes), else http://127.0.0.1:<dev.conf's
+// GAME_SERVER_PORT>/debug-mcp. MCP_BRIDGE_CALL_TIMEOUT_S (default
 // 300) bounds one call; MCP_BRIDGE_RESTART_WAIT_S (default 20) is how long a call waits for a game that is restarting.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -39,6 +40,17 @@ import { Bridge, START_HINT } from './lib/mcp-bridge-server.mjs';
 import { GameDownError, Upstream } from './lib/mcp-upstream.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** The bridge's own arguments in .mcp.json (the server whose args name mcp-bridge.mjs), for the CLI modes. */
+export function mcpJsonArgs(root) {
+  try {
+    const servers = JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers ?? {};
+    const bridge = Object.values(servers).find((server) => server.args?.some((arg) => arg.endsWith('mcp-bridge.mjs')));
+    return bridge ? bridge.args.slice(bridge.args.findIndex((arg) => arg.endsWith('mcp-bridge.mjs')) + 1) : [];
+  } catch {
+    return [];
+  }
+}
 
 /** The game server's port from dev.conf (GAME_SERVER_PORT=NNNN), for the default URL. */
 function devConfPort(root) {
@@ -62,6 +74,12 @@ export function parseArgs(argv, root = ROOT) {
     else if (arg === '--check') options.mode = 'check';
     else if (arg === '--list') options.mode = 'list';
     else throw new Error(`unknown argument ${arg}`);
+  }
+  // The CLI modes reach the game where Claude Code's bridge does: .mcp.json's --url and --name, unless given.
+  if (!options.url && options.mode !== 'serve') {
+    const configured = parseArgs(mcpJsonArgs(options.root), options.root);
+    options.url = configured.url;
+    if (!argv.includes('--name')) options.name = configured.name;
   }
   if (!options.url) {
     const port = devConfPort(options.root);
