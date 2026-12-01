@@ -45,8 +45,13 @@
 ./dev.sh status         # what runs, and whether :4300 still carries the page, the server's HTTP and its socket
 ./dev.sh logs [N]       # the last N lines of .dev/server.log and .dev/client.log
 ./dev.sh stop           # stop both (./dev.sh restart after a change the server doesn't pick up)
-./dev.sh smoke          # headless Chrome loads the game and must open the game socket (needs Chrome in the container)
+./dev.sh smoke          # headless Chrome loads the game at :4300 and must open the game socket and get its handshake
 ```
+
+- **See the game in a browser yourself:** `./dev.sh smoke` (after `./dev.sh`) is the proof the game loads and connects:
+  it loads http://127.0.0.1:4300 in the image's headless Chrome (`$CHROME_BIN`, from dev-base), prints the socket's
+  frames and the page's errors, and fails if the socket never opens. For screenshots and clicking through, use the
+  `playwright` MCP. Both work in a Coder workspace with no download.
 
 - **One origin, port 4300:** the client's dev server serves the page and proxies the game server's `/api` and `/ws`
   (`packages/client/proxy.conf.json`), so the client only ever uses its own origin (`location.host`), never a
@@ -106,11 +111,14 @@ session, or headlessly with `scripts/agent.sh`) and the scripted review loop (`s
 
 ## Toolchain inside the devcontainer
 
-Node 24, pnpm 10, Claude Code, `gh` (authenticated via the mounted host `~/.config/gh`), git
+The devcontainer is built on `preffect/dev-base`, the cluster's standard dev image (preffect-home's
+`images/dev-base`; a Coder workspace pulls it from the cluster's registry, and `./dev-container.sh` builds it from a
+preffect-home checkout, `$PREFFECT_HOME` or `../preffect-home`, or takes `$DEVBASE`). It brings
+Node 24, pnpm 10, Claude Code, `gh` (authenticated via the mounted host `~/.config/gh`, or Coder's GitHub link), git
 (pushes over HTTPS with `gh` as credential helper — no SSH key inside; identity from the host's
-gh account unless the container already has one), python3, jq, ripgrep, ImageMagick, ffmpeg, and
-Playwright Chromium for the `playwright` MCP (`.mcp.json`), rsvg-convert + DejaVu fonts for SVG
-rendering; the template checkout is mounted at `/base-multiplayer-game` so template-first fixes and <!-- KEEP_TEMPLATE_NAME -->
+gh account unless the container already has one), python3, jq, ripgrep, ImageMagick, ffmpeg, Google Chrome
+(`$CHROME_BIN`, for `./dev.sh smoke`) and Playwright Chromium for the `playwright` MCP (`.mcp.json`), rsvg-convert +
+DejaVu fonts for SVG rendering. There is no sudo inside: a system tool goes in `.devcontainer/Dockerfile` (as root); the template checkout is mounted at `/base-multiplayer-game` so template-first fixes and <!-- KEEP_TEMPLATE_NAME -->
 work inside too; a sync runs on the host or in a standard dev pod (`preffect-dev sync-template`). A host conversation continues inside with
 `scripts/resume-in-container.sh`. Improvements to the container or the
 process belong upstream in `base-multiplayer-game` so the next game inherits them. <!-- KEEP_TEMPLATE_NAME -->

@@ -1,56 +1,18 @@
-FROM mcr.microsoft.com/devcontainers/base:ubuntu
+# The cluster's standard dev image, preffect/dev-base (preffect-home's images/dev-base): Node 24, pnpm 10, gh, Claude
+# Code, python3, jq, ripgrep, tmux, ImageMagick, ffmpeg, rsvg-convert and DejaVu fonts, Google Chrome (CHROME_BIN, which
+# ./dev.sh smoke drives headless) and Playwright's Chromium with @playwright/mcp (the playwright MCP). A Coder workspace
+# pulls it through its registry sidecar at localhost:5000, so the build downloads nothing. Outside Coder there's no
+# registry at localhost:5000: dev-container.sh builds dev-base from a preffect-home checkout and passes it as DEVBASE.
+# To take a newer dev-base, put the digest its main build prints (preffect-home's dev-base workflow) here.
+ARG DEVBASE=localhost:5000/preffect/dev-base@sha256:b428414fb832a806d7aeb288ea7c6254571d8c08bb9d1c50359fe4625c1f99a0
+FROM ${DEVBASE}
 
-# System dependencies + locale
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    python3 \
-    tmux \
-    curl \
-    locales \
-    ripgrep \
-    jq \
-    imagemagick \
-    librsvg2-bin \
-    fonts-dejavu-core \
-    ffmpeg \
-    && rm -rf /var/lib/apt/lists/* \
-    && locale-gen en_US.UTF-8
-
-ENV LANG=en_US.UTF-8
-ENV LC_ALL=en_US.UTF-8
-ENV TERM=xterm-256color
-
-# Install Node 24 via NodeSource
-RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && \
-    apt-get install -y nodejs && \
-    rm -rf /var/lib/apt/lists/*
-
-# Install pnpm globally
-RUN npm install -g pnpm@10
-
-# GitHub CLI (agents open PRs / update issues from inside the container; auth comes from the
-# host's ~/.config/gh, which dev-container.sh / devcontainer.json bind-mount — see docs/WORKFLOW.md)
-RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-      -o /usr/share/keyrings/githubcli-archive-keyring.gpg && \
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-      > /etc/apt/sources.list.d/github-cli.list && \
-    apt-get update && apt-get install -y --no-install-recommends gh && rm -rf /var/lib/apt/lists/*
-
-# Playwright MCP + Chromium (+ system libs), installed globally so every role can screenshot
-# the running game headlessly without a network fetch at runtime. Chromium is installed by the
-# playwright version bundled INSIDE @playwright/mcp, so the two can never mismatch.
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
-RUN npm install -g @playwright/mcp@0.0.80 && \
-    cd "$(npm root -g)/@playwright/mcp" && npx playwright install --with-deps chromium && \
-    chmod -R a+rX /opt/playwright && rm -rf /var/lib/apt/lists/*
-
-# Install Claude Code (as vscode user so it lands on their PATH)
-USER vscode
-RUN curl -fsSL https://claude.ai/install.sh | bash
+# dev-base runs as uid 1000 with no sudo. This build, and postCreateCommand in a Coder workspace, run as root, as before.
 USER root
 
-# Without this, ng build / test / serve stop at an interactive analytics prompt on a TTY.
-ENV NG_CLI_ANALYTICS=false
+# git trusts the template checkout dev-container.sh mounts (dev-base already trusts /workspace, sends git@github.com:
+# remotes over HTTPS and uses gh as git's credential helper).
+RUN git config --system --add safe.directory /base-multiplayer-game # KEEP_TEMPLATE_NAME
 
 # Copy tmux config
 COPY .tmux.conf /tmp/.tmux.conf

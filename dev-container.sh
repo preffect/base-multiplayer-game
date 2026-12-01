@@ -141,10 +141,32 @@ container_running() {
 # Actions
 # ---------------------------------------------------------------------------
 
+# The image .devcontainer/Dockerfile starts FROM: preffect/dev-base, which Coder's workspaces pull from the cluster's
+# registry (localhost:5000 there). Here: $DEVBASE when set (an image you built or can pull), else dev-base built from a
+# preffect-home checkout, $PREFFECT_HOME or ../preffect-home beside this game.
+resolve_devbase() {
+  if [[ -n "${DEVBASE:-}" ]]; then
+    echo "$DEVBASE"
+    return
+  fi
+  local preffect_home="${PREFFECT_HOME:-$SCRIPT_DIR/../preffect-home}"
+  if [[ ! -f "$preffect_home/images/dev-base/Dockerfile" ]]; then
+    red "No dev-base to build on: set DEVBASE to an image, or PREFFECT_HOME to a preffect-home checkout" >&2
+    red "(looked for $preffect_home/images/dev-base/Dockerfile)." >&2
+    exit 1
+  fi
+  blue "Building dev-base from $preffect_home/images/dev-base..." >&2
+  docker build -t preffect-dev-base-local "$preffect_home/images/dev-base" >&2
+  echo preffect-dev-base-local
+}
+
 do_build() {
+  local devbase
+  devbase="$(resolve_devbase)"
   blue "Building dev container image..."
   docker build \
     -t "$IMAGE_NAME" \
+    --build-arg "DEVBASE=$devbase" \
     -f "$SCRIPT_DIR/.devcontainer/Dockerfile" \
     "$SCRIPT_DIR/.devcontainer"
   save_checksum
