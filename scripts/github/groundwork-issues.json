@@ -108,11 +108,11 @@
       "milestone": "M0 Setup",
       "labels": ["epic", "area:team", "priority:p0", "role:team-lead"],
       "children": ["C1", "C2", "C3"],
-      "body": "Define the agent team for this game, the docs each role reads on spawn, and finish the merge gates that `docs/WORKFLOW.md` describes.\n\n**Exit:** `/team` spawns the roster; a trivial dry-run task flows design review → implementation → code review → QA; required status checks are on the ruleset."
+      "body": "Define the agent team for this game, the docs each role reads on spawn, and finish the merge gates that `docs/WORKFLOW.md` describes.\n\n**Exit:** the team lead spawns every role in `.claude/agents/` with the Agent tool; a trivial dry-run task flows design review → implementation → code review → QA; required status checks are on the ruleset."
     },
     {
       "key": "C1",
-      "title": "Team: extend .claude/commands/team.md with the full roster, artifacts, tools and handoffs",
+      "title": "Team: extend the .claude/agents/ role definitions with the full roster, artifacts, tools and handoffs",
       "milestone": "M0 Setup",
       "labels": ["area:team", "priority:p0", "role:team-lead"],
       "body": "Roles: team-lead, architect, engineer, game-designer, graphics-designer, ui-designer, audio-designer, code-qa, gameplay-qa, graphics-qa, devops, perf-engineer. For each: spawn params, responsibilities, the **artifact** it owns, the **tools** it uses (Playwright MCP, {slug}-debug MCP, `gh`, `pnpm qa:diff`), handoffs, definition of done. Every prompt cites `docs/WORKFLOW.md` and the review process. Keep the architect/engineer 'must agree before coding' rule.\n\n**Acceptance:** dry run on a trivial task completes through all roles."
@@ -122,7 +122,7 @@
       "title": "Team: canonical context docs index (docs/) and CLAUDE.md pointers",
       "milestone": "M0 Setup",
       "labels": ["area:team", "area:docs", "priority:p1", "role:team-lead"],
-      "body": "Establish `docs/GAME-DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/VISUAL-STYLE.md`, `docs/TESTING.md`, `docs/CODE-STANDARDS.md`, `docs/REVIEW.md` as the sources teammates read on spawn; `CLAUDE.md` lists them and drops the template 'START HERE' banner once the first build epic exists.\n\n**Acceptance:** each role prompt in `team.md` cites the docs it must read."
+      "body": "Establish `docs/GAME-DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/VISUAL-STYLE.md`, `docs/TESTING.md`, `docs/CODE-STANDARDS.md`, `docs/REVIEW.md` as the sources teammates read on spawn; `CLAUDE.md` lists them and drops the template 'START HERE' banner once the first build epic exists.\n\n**Acceptance:** each role definition in `.claude/agents/` cites the docs it must read."
     },
     {
       "key": "C3",

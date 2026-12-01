@@ -88,7 +88,6 @@ owned .claude/agents/perf-engineer.md
 owned .claude/agents/ui-designer.md
 
 shared CLAUDE.md
-shared .claude/commands/team.md
 shared .gitignore
 shared validate.sh
 shared run.sh
@@ -110,6 +109,7 @@ retired AUDIO-PIPELINE.md
 retired WORKFLOW.md
 retired TEAM.md
 retired init-game.md
+retired .claude/commands/team.md
 retired .claude/roles/architect.md
 retired .claude/roles/audio-designer.md
 retired .claude/roles/code-qa.md
