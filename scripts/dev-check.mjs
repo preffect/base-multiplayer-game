@@ -7,7 +7,7 @@
 //     Headless Chrome loads the page and must open the game socket (a WebSocket whose path starts with
 //     <socket-path>) and get the handshake; prints the frames, and the page's errors. Chrome is found as
 //     CHROME_BIN, google-chrome, chromium or Playwright's download. Template-owned.
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import http from 'node:http';
@@ -70,8 +70,15 @@ function findChrome() {
   }
   const cache = join(homedir(), '.cache', 'ms-playwright');
   if (existsSync(cache)) {
-    for (const dir of readdirSync(cache).filter((d) => d.startsWith('chromium')).sort().reverse()) {
-      for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-headless-shell-linux64/chrome-headless-shell']) {
+    for (const dir of readdirSync(cache)
+      .filter((d) => d.startsWith('chromium'))
+      .sort()
+      .reverse()) {
+      for (const sub of [
+        'chrome-linux64/chrome',
+        'chrome-linux/chrome',
+        'chrome-headless-shell-linux64/chrome-headless-shell',
+      ]) {
         const path = join(cache, dir, sub);
         if (existsSync(path)) return path;
       }
@@ -83,7 +90,9 @@ function findChrome() {
 async function smoke(pageUrl, socketPath) {
   const chrome = findChrome();
   if (!chrome) {
-    console.error('dev-check: no Chrome found (CHROME_BIN, google-chrome, chromium, or npx playwright install chromium)');
+    console.error(
+      'dev-check: no Chrome found (CHROME_BIN, google-chrome, chromium, or npx playwright install chromium)',
+    );
     return 1;
   }
   const profile = mkdtempSync(join(tmpdir(), 'dev-smoke-'));
@@ -131,7 +140,7 @@ async function smoke(pageUrl, socketPath) {
         for (const listener of listeners) listener(msg);
       }
     };
-    const send = (method, params = {}, sessionId) =>
+    const send = (method, params, sessionId) =>
       new Promise((resolve) => {
         const id = nextId++;
         pending.set(id, resolve);
@@ -192,10 +201,16 @@ async function smoke(pageUrl, socketPath) {
       }
       await new Promise((r) => setTimeout(r, 250));
     }
-    const { result: title } = await send('Runtime.evaluate', { expression: 'document.title', returnByValue: true }, session);
+    const { result: title } = await send(
+      'Runtime.evaluate',
+      { expression: 'document.title', returnByValue: true },
+      session,
+    );
     console.log(`  page title: ${JSON.stringify(title?.result?.value ?? '')}`);
     for (const entry of sockets.values()) {
-      console.log(`  socket ${entry.url}: handshake ${entry.status ?? 'none'}, ${entry.sent} sent, ${entry.received} received`);
+      console.log(
+        `  socket ${entry.url}: handshake ${entry.status ?? 'none'}, ${entry.sent} sent, ${entry.received} received`,
+      );
     }
     if (gameSocket?.firstReceived) console.log(`  first frame from the server: ${gameSocket.firstReceived}`);
     for (const error of errors.slice(0, 8)) console.log(`  page error: ${String(error).split('\n')[0].slice(0, 200)}`);
