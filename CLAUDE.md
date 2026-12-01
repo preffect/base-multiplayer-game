@@ -52,7 +52,7 @@
   (`packages/client/proxy.conf.json`), so the client only ever uses its own origin (`location.host`), never a
   `localhost:<port>` URL. `./dev.sh check --static` (CI) fails if that stops being true.
 - **You (the agent) test at http://127.0.0.1:4300** — curl, the debug MCP, or `./dev.sh smoke`.
-- **The owner plays through Coder:** the workspace's **Dev server (4300)** button opens
+- **The owner plays through Coder:** the workspace's **Play game** button opens
   `https://dev--<workspace>--<owner>.coder.preffect-ks.preffect-home.net` (`$DEV_URL`), which reaches the same :4300.
 - The processes outlive your shell; their logs are `.dev/server.log` and `.dev/client.log`. This game's part of it
   (commands, ports, paths) is `dev.conf`; `dev.sh` is the template's, the same in every game.

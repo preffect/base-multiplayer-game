@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dev.sh: run the game for play and testing. The client's dev server listens on 4300 (DEV_PORT) and proxies the game
 # server's HTTP and WebSocket, so one origin carries everything: http://127.0.0.1:4300 for an agent in the workspace,
-# the Coder workspace's "Dev server" button (DEV_URL, set by the workspace template) for the owner. Both processes run
+# the Coder workspace's "Play game" button (DEV_URL, set by the workspace template) for the owner. Both processes run
 # detached with their logs in .dev/, so they outlive the shell that started them.
 #
 #   ./dev.sh [start]       start, or say it is already running; prints the URLs either way
@@ -105,9 +105,9 @@ ws_upgrade() { # <host>
 print_urls() {
   echo "  Agent (in this workspace): ${AGENT_URL}${DEV_SMOKE_PATH}"
   if [[ -n "${DEV_URL:-}" ]]; then
-    echo "  Owner: ${DEV_URL}  (the workspace's \"Dev server\" button in Coder)"
+    echo "  Owner: ${DEV_URL}  (the workspace's \"Play game\" button in Coder)"
   else
-    echo "  Owner: the workspace's \"Dev server\" button in Coder (on this machine: ${AGENT_URL})"
+    echo "  Owner: the workspace's \"Play game\" button in Coder (on this machine: ${AGENT_URL})"
   fi
   echo "  Logs:  .dev/client.log  .dev/server.log   (./dev.sh logs)"
   echo "  Stop:  ./dev.sh stop"
