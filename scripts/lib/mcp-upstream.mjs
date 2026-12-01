@@ -60,9 +60,14 @@ export class Upstream {
         headers,
         body: JSON.stringify(message),
         signal: anySignal(signals),
+        // A redirect would re-send the call (tool name and arguments) to wherever it points: refused.
+        redirect: 'error',
       });
     } catch (error) {
       if (signal?.aborted) throw error;
+      if (/redirect/i.test(String(error?.cause?.message ?? error?.message))) {
+        throw new Error(`${this.url} answered with a redirect, which the bridge never follows`);
+      }
       throw new GameDownError(error?.cause?.code ?? error?.name ?? String(error));
     }
     let body;

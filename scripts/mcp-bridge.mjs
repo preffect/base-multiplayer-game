@@ -86,7 +86,23 @@ export function parseArgs(argv, root = ROOT) {
     if (!port) throw new Error('no --url, and dev.conf has no GAME_SERVER_PORT');
     options.url = `http://127.0.0.1:${port}/debug-mcp`;
   }
+  checkLoopbackUrl(options.url);
   return options;
+}
+
+const LOOPBACK_HOSTNAMES = ['127.0.0.1', 'localhost', '[::1]'];
+
+/** The bridge only ever talks to this machine's debug MCP over plain HTTP: anything else is refused at start. */
+export function checkLoopbackUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`--url ${url} isn't a URL`);
+  }
+  if (parsed.protocol !== 'http:' || !LOOPBACK_HOSTNAMES.includes(parsed.hostname)) {
+    throw new Error(`--url ${url} isn't http:// on 127.0.0.1, localhost or [::1]; the bridge only calls this machine`);
+  }
 }
 
 function serve(options) {

@@ -11,8 +11,8 @@ import { createInterface } from 'node:readline';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sameTools, toolDiff } from './lib/mcp-tool-lists.mjs';
-import { parseMessages } from './lib/mcp-upstream.mjs';
-import { parseArgs } from './mcp-bridge.mjs';
+import { Upstream, parseMessages } from './lib/mcp-upstream.mjs';
+import { checkLoopbackUrl, parseArgs } from './mcp-bridge.mjs';
 
 const BRIDGE = join(dirname(fileURLToPath(import.meta.url)), 'mcp-bridge.mjs');
 const tool = (name, description = name) => ({ name, description, inputSchema: { type: 'object', properties: {} } });
@@ -235,4 +235,45 @@ test('helpers', () => {
   assert.equal(parseArgs(['--check'], root).url, 'http://127.0.0.1:4300/debug-mcp');
   assert.equal(parseArgs(['--check'], root).name, 'g-debug');
   assert.equal(parseArgs([], root).url, 'http://127.0.0.1:4410/debug-mcp');
+});
+
+test('refuses a --url that is not plain http on loopback', () => {
+  for (const url of ['http://127.0.0.1:4400/debug-mcp', 'http://localhost:4400/debug-mcp', 'http://[::1]:4400/x']) {
+    assert.doesNotThrow(() => checkLoopbackUrl(url), url);
+  }
+  for (const url of [
+    'https://127.0.0.1:4400/debug-mcp',
+    'http://192.168.1.5:4400/debug-mcp',
+    'http://localhost.example.com/debug-mcp',
+    'http://127.0.0.1.nip.io/debug-mcp',
+    'file:///etc/passwd',
+    'not a url',
+  ]) {
+    assert.throws(() => checkLoopbackUrl(url), /--url/, url);
+  }
+  assert.throws(() => parseArgs(['--url', 'http://example.com/debug-mcp'], scratchRoot()), /only calls this machine/);
+});
+
+test('never follows a redirect: the call fails and the redirect target gets nothing', async () => {
+  let reached = 0;
+  const target = http.createServer((_req, res) => {
+    reached++;
+    res.end();
+  });
+  await new Promise((resolve) => target.listen(0, '127.0.0.1', resolve));
+  const redirecting = http.createServer((_req, res) => {
+    res.writeHead(307, { location: `http://127.0.0.1:${target.address().port}/debug-mcp` });
+    res.end();
+  });
+  await new Promise((resolve) => redirecting.listen(0, '127.0.0.1', resolve));
+  try {
+    const upstream = new Upstream(`http://127.0.0.1:${redirecting.address().port}/debug-mcp`);
+    await assert.rejects(upstream.listTools({ timeout: 2000 }), /redirect/);
+    assert.equal(reached, 0);
+  } finally {
+    redirecting.closeAllConnections?.();
+    target.closeAllConnections?.();
+    await stop(redirecting);
+    await stop(target);
+  }
 });
