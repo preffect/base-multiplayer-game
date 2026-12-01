@@ -7,3 +7,5 @@ pnpm-lock.yaml
 ha-router/
 # agent worktrees (scripts/agent.sh --branch) are other checkouts
 .worktrees/
+# written by scripts/mcp-bridge.mjs --snapshot, compared by CI as it writes it
+debug-mcp-tools.json

@@ -59,7 +59,7 @@
 - **One origin, port 4300:** the client's dev server serves the page and proxies the game server's `/api` and `/ws`
   (`packages/client/proxy.conf.json`), so the client only ever uses its own origin (`location.host`), never a
   `localhost:<port>` URL. `./dev.sh check --static` (CI) fails if that stops being true.
-- **You (the agent) test at http://127.0.0.1:4300** — curl, the debug MCP, or `./dev.sh smoke`.
+- **You (the agent) test at http://127.0.0.1:4300** — curl, the debug MCP (`game-debug`, always connected: see "MCP Servers"), or `./dev.sh smoke`.
 - **The owner plays through Coder:** the workspace's **Play game** button opens
   `https://dev--<workspace>--<owner>.coder.preffect-ks.preffect-home.net` (`$DEV_URL`), which reaches the same :4300.
 - The processes outlive your shell; their logs are `.dev/prepare.log` (dev.conf's `dev_prepare`, run
@@ -196,6 +196,6 @@ change ports inside the container; they are already baked into the integration f
 
 ### MCP Servers
 
-- **game-debug** — HTTP MCP endpoint on the game server (`http://localhost:4400/debug-mcp`) for inspecting game state (`debug_get_game_state`, `debug_list_games`, `debug_get_room`), player connections (`debug_get_connections`), and performance (`debug_get_performance`). Dev only and loopback only: see README.md, "MCP visibility", for who can reach it
+- **game-debug** — the game's debug tools (`debug_get_game_state`, `debug_list_games`, `debug_get_room`, `debug_get_connections`, `debug_get_performance`, and the game's own). **They are always in your tool list**, game running or not: `.mcp.json` starts `scripts/mcp-bridge.mjs`, a stdio bridge that forwards each call to the game's `/debug-mcp` on 4400. When the game is down a call says so and tells you to start it: run `./dev.sh` (and `./dev.sh wait` if it's still starting), then call again. It keeps working through `./dev.sh restart` and server reloads with no restart of Claude Code, and a changed tool list reaches you by itself. After you add or change a tool, run `node scripts/mcp-bridge.mjs --snapshot` with the game running and commit `debug-mcp-tools.json`: CI fails when it drifts. Dev only and loopback only: see README.md, "MCP visibility"
 - **angular** — Angular's built-in MCP server for component introspection and development assistance
 - **playwright** — headless Chromium (`@playwright/mcp`, installed in the image) for QA / graphics roles to drive and screenshot the running game; screenshots land in `.qa/screenshots/`

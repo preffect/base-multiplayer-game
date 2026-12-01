@@ -1,0 +1,95 @@
+{
+  "about": "The game's debug MCP tools, which scripts/mcp-bridge.mjs serves while the game isn't running. Regenerate with the game running (./dev.sh): node scripts/mcp-bridge.mjs --snapshot. CI fails when it drifts from the game.",
+  "tools": [
+    {
+      "name": "debug_get_connections",
+      "description": "List all active WebSocket connections (players currently connected)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "debug_get_game_state",
+      "description": "Get the full game-state blob for an active room (game-specific once wired; otherwise the opaque broadcast snapshot)",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "description": "The game ID"
+          }
+        },
+        "required": [
+          "gameId"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "debug_get_performance",
+      "description": "Get server-wide performance metrics (uptime, memory, room/connection counts)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "debug_get_room",
+      "description": "Get room membership metadata for an active game (connected, disconnected, and all player ids)",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "description": "The game ID to inspect"
+          }
+        },
+        "required": [
+          "gameId"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "debug_get_room_performance",
+      "description": "Get per-room tick timings, snapshot byte sizes, broadcast fan-out, and merged client perf/heartbeat reports. Omit gameId for all active rooms.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "description": "Optional game ID. If omitted, returns all active rooms.",
+            "type": "string"
+          }
+        }
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "debug_list_games",
+      "description": "List all pending (lobby) and active games with player counts",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ]
+}

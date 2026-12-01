@@ -1,8 +1,14 @@
 {
   "mcpServers": {
     "game-debug": {
-      "type": "http",
-      "url": "http://localhost:4400/debug-mcp"
+      "command": "node",
+      "args": [
+        "${CLAUDE_PROJECT_DIR:-.}/scripts/mcp-bridge.mjs",
+        "--name",
+        "game-debug",
+        "--url",
+        "http://127.0.0.1:4400/debug-mcp"
+      ]
     },
     "angular": {
       "command": "pnpm",

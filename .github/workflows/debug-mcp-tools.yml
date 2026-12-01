@@ -1,0 +1,41 @@
+# The debug MCP bridge (scripts/mcp-bridge.mjs), which .mcp.json gives Claude Code: its own tests, and the committed
+# tool list it serves while the game is down (debug-mcp-tools.json), which must match what the running game serves.
+# The game starts as an agent starts it, with ./dev.sh. Template-owned.
+name: debug-mcp-tools
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --test scripts/mcp-bridge.test.mjs
+
+  tool-list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # The pnpm the prod image builds with (Dockerfile).
+      - run: npm install --global --no-fund --no-audit "pnpm@$(sed -n 's/^ARG PNPM_VERSION=//p' Dockerfile)"
+      - run: pnpm install --frozen-lockfile
+      - run: ./dev.sh
+      - run: node scripts/mcp-bridge.mjs --check --wait 900
+      - if: failure()
+        run: ./dev.sh logs 150 || true
+      - if: always()
+        run: ./dev.sh stop || true
