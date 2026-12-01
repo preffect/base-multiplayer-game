@@ -111,9 +111,15 @@ async function smoke(pageUrl, socketPath) {
     ],
     { stdio: 'ignore' },
   );
+  browser.on('error', () => {});
   const cleanup = () => {
-    browser.kill('SIGKILL');
-    rmSync(profile, { recursive: true, force: true });
+    // Chrome's own sandbox helper can leave a process this one may not signal (EACCES): Browser.close ended it already.
+    try {
+      browser.kill('SIGKILL');
+    } catch {
+      // gone, or not ours to signal
+    }
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   try {
     const portFile = join(profile, 'DevToolsActivePort');
@@ -214,6 +220,7 @@ async function smoke(pageUrl, socketPath) {
     }
     if (gameSocket?.firstReceived) console.log(`  first frame from the server: ${gameSocket.firstReceived}`);
     for (const error of errors.slice(0, 8)) console.log(`  page error: ${String(error).split('\n')[0].slice(0, 200)}`);
+    await Promise.race([send('Browser.close', {}), new Promise((r) => setTimeout(r, 2_000))]);
     cdp.close();
     if (gameSocket?.status === 101) {
       console.log(`  ok    the page opened the game socket (${socketPath}) through its own origin`);
@@ -222,6 +229,9 @@ async function smoke(pageUrl, socketPath) {
     console.log(`  FAIL  the page opened no game socket on ${socketPath} within 45 s`);
     return 1;
   } finally {
+    // Chrome writes its profile until it has exited: wait for that (or 3 s), then remove the profile.
+    const exited = new Promise((r) => browser.once('exit', r));
+    if (browser.exitCode === null) await Promise.race([exited, new Promise((r) => setTimeout(r, 3_000))]);
     cleanup();
   }
 }

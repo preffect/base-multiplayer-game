@@ -22,7 +22,7 @@ cd "$ROOT"
 
 # dev.conf: GAME_NAME, GAME_SERVER_PORT, GAME_SOCKET_PATH, dev_server_cmd and dev_client_cmd (both run with DEV_PORT and
 # GAME_SERVER_PORT exported); optional dev_prepare (run first, in the foreground), GAME_SOCKET_QUERY, GAME_HTTP_PATH, DEV_SMOKE_PATH, DEV_READY_TIMEOUT, and for
-# the static check DEV_CLIENT_SRC, DEV_PROXY_CONFIG, DEV_HOSTS_CONFIG.
+# the static check DEV_CLIENT_SRC, DEV_PROXY_CONFIG, DEV_HOSTS_CONFIG and DEV_STATIC_REQUIRE ("<file>:<text>" entries).
 # shellcheck source=/dev/null
 source "$ROOT/dev.conf"
 
@@ -32,6 +32,7 @@ GAME_SOCKET_QUERY="${GAME_SOCKET_QUERY:-}"
 GAME_HTTP_PATH="${GAME_HTTP_PATH:-}"
 DEV_SMOKE_PATH="${DEV_SMOKE_PATH:-/}"
 DEV_READY_TIMEOUT="${DEV_READY_TIMEOUT:-300}"
+[[ -n "${DEV_STATIC_REQUIRE+set}" ]] || DEV_STATIC_REQUIRE=()
 # Coder serves a workspace app at <app>--<workspace>--<owner>.<wildcard domain>; the checks send such a Host.
 CODER_APP_DOMAIN=coder.preffect-ks.preffect-home.net
 STATE="$ROOT/.dev"
@@ -48,14 +49,24 @@ coder_host() {
   fi
 }
 
-# The process group a pid file names, when it still runs.
+# A pid file holds "<pid> <id>": the process group dev.sh started and the DEV_SH_ID it launched it with. A live pid
+# alone proves nothing: .dev/ outlives a workspace restart, and pids are reused after one. So the group counts as ours
+# only while its leader, or a process left in its group, still carries that DEV_SH_ID in its environment.
 running() { # <name>
-  local file="$STATE/$1.pid" pid
+  local file="$STATE/$1.pid" pid="" id="" p
   [[ -f "$file" ]] || return 1
-  pid="$(cat "$file")"
-  # The leader itself, or (once it has exited) anything left in its group. Just after launch the group may not
-  # exist yet: setsid hasn't run.
-  [[ -n "$pid" ]] && { kill -0 "$pid" 2>/dev/null || kill -0 -- "-$pid" 2>/dev/null; }
+  read -r pid id < "$file" || true
+  [[ "$pid" =~ ^[0-9]+$ && -n "$id" ]] || return 1
+  for p in "$pid" $(pgrep -g "$pid" 2>/dev/null); do
+    { tr '\0' '\n' < "/proc/$p/environ"; } 2>/dev/null | grep -qxF "DEV_SH_ID=$id" && return 0
+  done
+  return 1
+}
+
+group_of() { # <name>
+  local pid _
+  read -r pid _ < "$STATE/$1.pid"
+  echo "$pid"
 }
 
 require_running() {
@@ -123,10 +134,10 @@ do_stop() {
   local name pid any=false
   for name in client server; do
     if running "$name"; then
-      pid="$(cat "$STATE/$name.pid")"
+      pid="$(group_of "$name")"
       kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
       for _ in $(seq 50); do running "$name" || break; sleep 0.2; done
-      kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+      if running "$name"; then kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true; fi
       echo "  stopped the $name (process group $pid)"
       any=true
     fi
@@ -136,12 +147,19 @@ do_stop() {
 }
 
 launch() { # <name> <function>
+  local id
+  id="$ROOT:$1:$(date +%s%N):$RANDOM"
   mkdir -p "$STATE"
   : > "$STATE/$1.log"
   # setsid: its own session and process group, which stop kills whole; nohup and the redirections: it outlives the
-  # shell, the terminal and the agent's tool call that started it.
-  setsid nohup bash -c "cd '$ROOT' && source ./dev.conf && $2" >> "$STATE/$1.log" 2>&1 < /dev/null &
-  echo "$!" > "$STATE/$1.pid"
+  # shell, the terminal and the agent's tool call that started it. The root and the function go in as arguments, so
+  # no path is ever parsed as shell code.
+  # shellcheck disable=SC2016 # expanded by the child bash, from its arguments
+  DEV_SH_ID="$id" setsid nohup bash -c 'cd "$1" && source ./dev.conf && "$2"' dev.sh "$ROOT" "$2" \
+    >> "$STATE/$1.log" 2>&1 < /dev/null &
+  echo "$! $id" > "$STATE/$1.pid"
+  # Until the child has exec'd, its environment is still this shell's: wait for the id to show.
+  for _ in $(seq 40); do running "$1" && return 0; sleep 0.05; done
 }
 
 do_start() {
@@ -210,7 +228,7 @@ do_start() {
 do_status() {
   local name failed=0
   for name in server client; do
-    if running "$name"; then echo "  $name: running (process group $(cat "$STATE/$name.pid"))"
+    if running "$name"; then echo "  $name: running (process group $(group_of "$name"))"
     else echo "  $name: not running"; failed=1; fi
   done
   if (( failed )); then
@@ -253,6 +271,15 @@ static_check() {
   else echo "  FAIL  $DEV_PROXY_CONFIG forwards no WebSocket (ws: true)"; failed=1; fi
   if grep -qF ".${CODER_APP_DOMAIN}" "$DEV_HOSTS_CONFIG"; then echo "  ok    $DEV_HOSTS_CONFIG allows Coder's app hosts (.${CODER_APP_DOMAIN})"
   else echo "  FAIL  $DEV_HOSTS_CONFIG doesn't allow .${CODER_APP_DOMAIN} (allowedHosts)"; failed=1; fi
+  if grep -qE '"?allowedHosts"?[[:space:]]*:[[:space:]]*true' "$DEV_HOSTS_CONFIG"; then
+    echo "  FAIL  $DEV_HOSTS_CONFIG sets allowedHosts: true (any Host); list the hosts instead"; failed=1
+  fi
+  # What else this game's one origin rests on, as dev.conf names it: "<file>:<text that must be in it>".
+  local need
+  for need in "${DEV_STATIC_REQUIRE[@]}"; do
+    if grep -qF -- "${need#*:}" "${need%%:*}" 2>/dev/null; then echo "  ok    ${need%%:*} has ${need#*:}"
+    else echo "  FAIL  ${need%%:*} lacks ${need#*:} (dev.conf DEV_STATIC_REQUIRE)"; failed=1; fi
+  done
   # A URL to localhost in the client's shipped code. Tests are exempt; a line that must keep one says dev-check: allow.
   local hits
   hits="$(grep -rnE '(https?|wss?)://(localhost|127\.0\.0\.1|0\.0\.0\.0)|(localhost|127\.0\.0\.1):[0-9]{2,5}' \
