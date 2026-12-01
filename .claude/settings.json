@@ -29,6 +29,7 @@
       "Bash(wc:*)",
       "Bash(./validate.sh:*)",
       "Bash(./run.sh:*)",
+      "Bash(./dev.sh:*)",
       "Bash(scripts/docs-index.sh:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
