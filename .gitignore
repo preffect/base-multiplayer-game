@@ -22,6 +22,8 @@ dist/
 # Runtime files
 .game-logs/
 .game.pid
+# ./dev.sh's pid files and logs
+.dev/
 
 # Game data
 data/

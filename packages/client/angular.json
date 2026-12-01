@@ -47,7 +47,7 @@
             "port": 4402,
             "host": "0.0.0.0",
             "proxyConfig": "proxy.conf.json",
-            "allowedHosts": ["base-mp.preffect-ha.preffect-home.net"]
+            "allowedHosts": ["base-mp.preffect-ha.preffect-home.net", ".coder.preffect-ks.preffect-home.net"]
           }
         },
         "test": {
