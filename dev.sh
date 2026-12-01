@@ -21,7 +21,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
 # dev.conf: GAME_NAME, GAME_SERVER_PORT, GAME_SOCKET_PATH, dev_server_cmd and dev_client_cmd (both run with DEV_PORT and
-# GAME_SERVER_PORT exported); optional GAME_SOCKET_QUERY, GAME_HTTP_PATH, DEV_SMOKE_PATH, DEV_READY_TIMEOUT, and for
+# GAME_SERVER_PORT exported); optional dev_prepare (run first, in the foreground), GAME_SOCKET_QUERY, GAME_HTTP_PATH, DEV_SMOKE_PATH, DEV_READY_TIMEOUT, and for
 # the static check DEV_CLIENT_SRC, DEV_PROXY_CONFIG, DEV_HOSTS_CONFIG.
 # shellcheck source=/dev/null
 source "$ROOT/dev.conf"
@@ -150,21 +150,36 @@ do_start() {
     print_urls
     return 0
   fi
-  # A half-running game (one process died) starts over whole.
-  if running client || running server; then
-    echo "==> Restarting $GAME_NAME: only part of it was running"
-    do_stop
-  fi
-  local port
-  for port in "$DEV_PORT" "$GAME_SERVER_PORT"; do
-    if listening "$port"; then
-      die "port $port is taken by something dev.sh didn't start: $(holder "$port")
-  Stop that first (another ./run.sh or dev server?), or pick another client port with DEV_PORT=<port> ./dev.sh"
+  if running client && running server; then
+    # Both run but the page doesn't answer yet: a start still under way (a first build). Wait for it again.
+    echo "==> $GAME_NAME is still starting (./dev.sh logs shows where it is); waiting"
+  else
+    # A half-running game (one process died) starts over whole.
+    if running client || running server; then
+      echo "==> Restarting $GAME_NAME: only part of it was running"
+      do_stop
     fi
-  done
-  echo "==> Starting $GAME_NAME: game server on :$GAME_SERVER_PORT, client on :$DEV_PORT"
-  launch server dev_server_cmd
-  launch client dev_client_cmd
+    local port
+    for port in "$DEV_PORT" "$GAME_SERVER_PORT"; do
+      if listening "$port"; then
+        die "port $port is taken by something dev.sh didn't start: $(holder "$port")
+  Stop that first (another ./run.sh or dev server?), or pick another client port with DEV_PORT=<port> ./dev.sh"
+      fi
+    done
+    if declare -F dev_prepare >/dev/null; then
+      # What both need first (a shared package's build, generated assets), here so a failure stops the start.
+      echo "==> Preparing (dev.conf's dev_prepare; .dev/prepare.log)"
+      mkdir -p "$STATE"
+      if ! (dev_prepare) > "$STATE/prepare.log" 2>&1 < /dev/null; then
+        echo "dev.sh: dev_prepare failed. The end of .dev/prepare.log:" >&2
+        tail -n 40 "$STATE/prepare.log" >&2
+        exit 1
+      fi
+    fi
+    echo "==> Starting $GAME_NAME: game server on :$GAME_SERVER_PORT, client on :$DEV_PORT"
+    launch server dev_server_cmd
+    launch client dev_client_cmd
+  fi
   local deadline=$((SECONDS + DEV_READY_TIMEOUT)) name
   while :; do
     if listening "$GAME_SERVER_PORT" && [[ "$(http_code "$AGENT_URL/")" == 200 ]]; then break; fi
@@ -177,7 +192,8 @@ do_start() {
       fi
     done
     if (( SECONDS > deadline )); then
-      echo "dev.sh: not ready after ${DEV_READY_TIMEOUT}s; it keeps starting in the background. ./dev.sh logs" >&2
+      echo "dev.sh: not ready after ${DEV_READY_TIMEOUT}s; it keeps starting in the background." \
+        "./dev.sh logs shows where it is; ./dev.sh again waits for it." >&2
       exit 1
     fi
     sleep 1
