@@ -104,7 +104,7 @@ or `scripts/lib/identity.sh`. Like `scripts/validate-cache.test.sh`, it runs by 
   rooms, and game state to Claude Code.
 - **Generic message envelope** — client sends `player_input { payload }`; server broadcasts
   `game_snapshot { snapshot }`. `GameInput` / `GameSnapshot` are the only types a game must define.
-- **Dev tooling** — DinD devcontainer with `gh` (host auth mounted), ripgrep, ImageMagick, ffmpeg and Playwright
+- **Dev tooling** — a devcontainer on the cluster's `preffect/dev-base` image: `gh`, ripgrep, ImageMagick, ffmpeg, Google Chrome and Playwright
   Chromium; `run.sh`, `validate.sh`, ESLint + Prettier, Vitest.
 - **Project tooling** — `scripts/github-setup.sh` (repo, board, groundwork epics, ruleset),
   `scripts/project-sync.sh`, `scripts/issue-status.sh`; process in `docs/WORKFLOW.md`.
@@ -178,7 +178,7 @@ Then open two browser tabs at the client to exercise the lobby → create → jo
 ### Dev container
 
 ```bash
-./dev-container.sh          # start or attach to the DinD devcontainer
+./dev-container.sh          # start or attach to the devcontainer
 ./dev-container.sh rebuild  # force rebuild
 ./dev-container.sh stop     # stop the container
 ```
