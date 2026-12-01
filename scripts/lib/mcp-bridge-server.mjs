@@ -126,8 +126,8 @@ export class Bridge {
     if (existsSync(join(this.root, '.dev', 'server.pid'))) {
       return [
         `The game doesn't answer yet: its debug MCP at ${this.upstream.url} gave ${reason}.`,
-        './dev.sh has started it, so it may still be starting: ./dev.sh status says where it is, ./dev.sh logs why',
-        `it failed; ${again}`,
+        './dev.sh has started it, so it may still be starting: ./dev.sh wait waits until it is ready (./dev.sh logs',
+        `says why if it failed), ${again}`,
       ].join(' ');
     }
     return `The game isn't running: its debug MCP at ${this.upstream.url} gave ${reason}. ${START_HINT}, ${again}`;
