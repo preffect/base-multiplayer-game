@@ -11,6 +11,8 @@
 #   ./dev.sh stop          stop both
 #   ./dev.sh restart       stop, then start (after a change the dev server doesn't pick up by itself)
 #   ./dev.sh status        starting / ready / failed, and when ready whether 4300 carries the page, HTTP and socket
+#   ./dev.sh state         one word, no checks: stopped, preparing, starting, ready or failed (always exit 0; for tools
+#                          deciding between start and restart, as RCAgent's and Coder's app server buttons do)
 #   ./dev.sh logs [N]      the last N (default 80) lines of the logs (.dev/prepare.log, server.log, client.log)
 #   ./dev.sh check         status's checks, with the Host and Origin of a Coder app; exits non-zero on a failure
 #   ./dev.sh check --static  no game: the dev proxy and Coder hosts are configured, the client has no hard-coded
@@ -23,12 +25,22 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
+# Mistakes get a sentence and a next step, never a bare bash error: anything unforeseen names the command and line.
+# (Only the top level: a command whose non-zero exit is its answer, like status's, is dispatched with || exit below.)
+# shellcheck disable=SC2154
+trap 'rc=$?; echo "dev.sh: stopped by an unexpected error (exit $rc) at line $LINENO: $BASH_COMMAND. ./dev.sh logs shows the game'"'"'s logs; ./dev.sh restart starts it over." >&2' ERR
+
+[[ -f "$ROOT/dev.conf" ]] || { echo "dev.sh: this project has no dev.conf (GAME_NAME, ports, dev_server_cmd, dev_client_cmd), so there's nothing to start. See base-multiplayer-game's dev.conf for one." >&2; exit 1; }
+
 # dev.conf: GAME_NAME, GAME_SERVER_PORT, GAME_SOCKET_PATH, dev_server_cmd and dev_client_cmd (both run with DEV_PORT and
 # GAME_SERVER_PORT exported); optional dev_prepare (run first, inside the detached server launch: a long one, such as
 # generating assets, never holds up ./dev.sh), GAME_SOCKET_QUERY, GAME_HTTP_PATH, DEV_SMOKE_PATH, DEV_WAIT_TIMEOUT
 # (wait's default, 120), and for the static check DEV_CLIENT_SRC, DEV_PROXY_CONFIG, DEV_HOSTS_CONFIG and DEV_STATIC_REQUIRE ("<file>:<text>" entries).
 # shellcheck source=/dev/null
-source "$ROOT/dev.conf"
+source "$ROOT/dev.conf" || { echo "dev.sh: dev.conf failed to load (above): fix it, then run ./dev.sh again." >&2; exit 1; }
+for need in GAME_NAME GAME_SERVER_PORT GAME_SOCKET_PATH; do
+  [[ -n "${!need:-}" ]] || { echo "dev.sh: dev.conf sets no $need." >&2; exit 1; }
+done
 
 DEV_PORT="${DEV_PORT:-4300}"
 export DEV_PORT GAME_SERVER_PORT
@@ -43,6 +55,48 @@ STATE="$ROOT/.dev"
 AGENT_URL="http://127.0.0.1:${DEV_PORT}"
 
 die() { echo "dev.sh: $*" >&2; exit 1; }
+
+# The tools a command needs, each named with what to do when it's missing.
+need_tools() { # <tool>...
+  local t missing=()
+  for t in "$@"; do command -v "$t" >/dev/null 2>&1 || missing+=("$t"); done
+  (( ${#missing[@]} == 0 )) || die "missing ${missing[*]}: install it (the workspace's devcontainer should have it), then run ./dev.sh again"
+}
+
+# One start, stop or restart at a time: two at once (Coder's button and RCAgent's, say) would launch two copies that
+# fight over the ports. The second waits for the first, then finds it running.
+take_lock() {
+  mkdir -p "$STATE"
+  exec 9> "$STATE/.lock"
+  if ! flock -n 9; then
+    echo "dev.sh: another ./dev.sh start, stop or restart is running; waiting for it (up to 2 minutes)..."
+    flock -w 120 9 || die "the other ./dev.sh hasn't finished after 2 minutes; check ./dev.sh status, or remove .dev/.lock if nothing is running"
+  fi
+}
+
+# The pids listening on a port.
+port_pids() { # <port>
+  if command -v lsof >/dev/null 2>&1; then lsof -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null || true
+  elif command -v ss >/dev/null 2>&1; then ss -ltnpH "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 || true
+  fi
+}
+
+# A port held by this project's own leftover (a dev server started by hand, or one from before .dev/ was cleared): its
+# working directory is inside this project, so it's stopped and the start goes on. Anything else is left alone.
+free_own_port() { # <port>
+  local pid cwd freed=false
+  for pid in $(port_pids "$1" | sort -u); do
+    cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" || continue
+    [[ "$cwd" == "$ROOT" || "$cwd" == "$ROOT/"* ]] || continue
+    echo "  port $1 was held by a leftover of this project (pid $pid, in ${cwd#"$ROOT"/}); stopping it"
+    kill -TERM "$pid" 2>/dev/null || true
+    freed=true
+  done
+  $freed || return 0
+  for _ in $(seq 25); do listening "$1" || return 0; sleep 0.2; done
+  for pid in $(port_pids "$1" | sort -u); do kill -KILL "$pid" 2>/dev/null || true; done
+  sleep 0.5
+}
 
 coder_host() {
   if [[ -n "${DEV_URL:-}" ]]; then
@@ -158,7 +212,8 @@ launch() { # <name>
   # setsid: its own session and process group, which stop kills whole; nohup and the redirections: it outlives the
   # shell, the terminal and the agent's tool call that started it. It runs this script's own __run, so no path or
   # command is ever parsed as shell code here.
-  DEV_SH_ID="$id" setsid nohup "$ROOT/dev.sh" __run "$1" >> "$STATE/$1.log" 2>&1 < /dev/null &
+  # 9>&-: the lock stays with this ./dev.sh, not with the server it leaves running.
+  DEV_SH_ID="$id" setsid nohup "$ROOT/dev.sh" __run "$1" >> "$STATE/$1.log" 2>&1 < /dev/null 9>&- &
   echo "$! $id" > "$STATE/$1.pid"
   # Until the child has exec'd, its environment is still this shell's: wait for the id to show.
   for _ in $(seq 40); do running "$1" && return 0; sleep 0.05; done
@@ -231,6 +286,7 @@ do_start() {
   esac
   local port
   for port in "$DEV_PORT" "$GAME_SERVER_PORT"; do
+    listening "$port" && free_own_port "$port"
     if listening "$port"; then
       die "port $port is taken by something dev.sh didn't start: $(holder "$port")
   Stop that first (another ./run.sh or dev server?), or pick another client port with DEV_PORT=<port> ./dev.sh"
@@ -253,6 +309,7 @@ do_start() {
 
 do_wait() { # [seconds]
   local limit="${1:-$DEV_WAIT_TIMEOUT}" st
+  [[ "$(state)" == stopped ]] && die "not running, so there's nothing to wait for; start it with ./dev.sh (or ./dev.sh start, then ./dev.sh wait)"
   [[ "$limit" =~ ^[0-9]+$ ]] || die "wait takes a number of seconds, not '$limit'"
   local deadline=$((SECONDS + limit))
   while :; do
@@ -308,6 +365,7 @@ do_status() {
 
 do_logs() { # [N]
   local lines="${1:-80}" name
+  [[ "$lines" =~ ^[0-9]+$ ]] || die "logs takes a number of lines, not '$lines' (./dev.sh logs 200)"
   for name in prepare server client; do
     [[ "$name" == prepare ]] && ! declare -F dev_prepare >/dev/null && continue
     echo "===== .dev/$name.log ====="
@@ -388,27 +446,48 @@ static_check() {
 }
 
 cmd="${1:-start}"
+# Commands that take nothing more say so, rather than quietly ignoring a typo like "./dev.sh start fast".
 case "$cmd" in
-  start) do_start ;;
-  stop) echo "==> Stopping $GAME_NAME"; do_stop ;;
-  restart) echo "==> Stopping $GAME_NAME"; do_stop; do_start ;;
-  wait) do_wait "${2:-}" ;;
-  __run) run_launched "$2" ;;
-  status) echo "$GAME_NAME:"; do_status ;;
-  logs) do_logs "${2:-}" ;;
+  start | stop | restart | status | state | smoke) (( $# <= 1 )) || die "'$cmd' takes no arguments (got: ${*:2}); ./dev.sh help lists the commands" ;;
+esac
+case "$cmd" in
+  start | restart) need_tools setsid nohup pgrep curl flock ;;
+  stop) need_tools pgrep flock ;;
+esac
+case "$cmd" in
+  start) take_lock; do_start || exit $? ;;
+  stop) take_lock; echo "==> Stopping $GAME_NAME"; do_stop ;;
+  restart)
+    take_lock
+    # Restarting what isn't running is a start.
+    if [[ "$(state)" == stopped ]]; then echo "$GAME_NAME wasn't running, so this starts it."; else echo "==> Stopping $GAME_NAME"; do_stop; fi
+    do_start || exit $? ;;
+  wait) do_wait "${2:-}" || exit $? ;;
+  __run) run_launched "$2" || exit $? ;;
+  status) echo "$GAME_NAME:"; do_status || exit $? ;;
+  state) state ;;
+  logs) do_logs "${2:-}" || exit $? ;;
   check)
     if [[ "${2:-}" == "--static" ]]; then
-      echo "dev.sh static check ($GAME_NAME):"; static_check
+      echo "dev.sh static check ($GAME_NAME):"; static_check || exit $?
     else
       echo "dev.sh check ($GAME_NAME):"
       require_running
-      live_checks
+      live_checks || exit $?
     fi
     ;;
   smoke)
     require_running
-    node "$ROOT/scripts/dev-check.mjs" smoke "${AGENT_URL}${DEV_SMOKE_PATH}" "$GAME_SOCKET_PATH"
+    node "$ROOT/scripts/dev-check.mjs" smoke "${AGENT_URL}${DEV_SMOKE_PATH}" "$GAME_SOCKET_PATH" || exit $?
     ;;
   -h | --help | help) sed -n '2,/^# Template-owned/p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) die "unknown command '$cmd' (./dev.sh help)" ;;
+  *)
+    hint=""
+    case "$cmd" in
+      run | up | serve | dev) hint=" Did you mean ./dev.sh start?" ;;
+      down | kill | halt) hint=" Did you mean ./dev.sh stop?" ;;
+      reload | reboot) hint=" Did you mean ./dev.sh restart?" ;;
+      log) hint=" Did you mean ./dev.sh logs?" ;;
+    esac
+    die "unknown command '$cmd'.${hint} The commands: start, stop, restart, status, state, wait, logs, check, smoke (./dev.sh help explains each)" ;;
 esac
