@@ -22,11 +22,13 @@
 # Template-owned (base-multiplayer-game, template-files.txt): the same in every game. The game's own part is dev.conf.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 cd "$ROOT"
 
 # Mistakes get a sentence and a next step, never a bare bash error: anything unforeseen names the command and line.
-# (Only the top level: a command whose non-zero exit is its answer, like status's, is dispatched with || exit below.)
+# (The top level only. Inside a function a failure still stops dev.sh, as set -e always did. Commands whose non-zero
+# exit is their answer, like status's, are dispatched with || exit below; start, stop and restart aren't, so set -e
+# keeps applying inside them.)
 # shellcheck disable=SC2154
 trap 'rc=$?; echo "dev.sh: stopped by an unexpected error (exit $rc) at line $LINENO: $BASH_COMMAND. ./dev.sh logs shows the game'"'"'s logs; ./dev.sh restart starts it over." >&2' ERR
 
@@ -70,7 +72,7 @@ take_lock() {
   exec 9> "$STATE/.lock"
   if ! flock -n 9; then
     echo "dev.sh: another ./dev.sh start, stop or restart is running; waiting for it (up to 2 minutes)..."
-    flock -w 120 9 || die "the other ./dev.sh hasn't finished after 2 minutes; check ./dev.sh status, or remove .dev/.lock if nothing is running"
+    flock -w 120 9 || die "the other ./dev.sh hasn't finished after 2 minutes; find the other one with: pgrep -af dev.sh"
   fi
 }
 
@@ -84,17 +86,18 @@ port_pids() { # <port>
 # A port held by this project's own leftover (a dev server started by hand, or one from before .dev/ was cleared): its
 # working directory is inside this project, so it's stopped and the start goes on. Anything else is left alone.
 free_own_port() { # <port>
-  local pid cwd freed=false
+  local pid cwd ours=()
   for pid in $(port_pids "$1" | sort -u); do
     cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" || continue
     [[ "$cwd" == "$ROOT" || "$cwd" == "$ROOT/"* ]] || continue
     echo "  port $1 was held by a leftover of this project (pid $pid, in ${cwd#"$ROOT"/}); stopping it"
     kill -TERM "$pid" 2>/dev/null || true
-    freed=true
+    ours+=("$pid")
   done
-  $freed || return 0
+  (( ${#ours[@]} )) || return 0
   for _ in $(seq 25); do listening "$1" || return 0; sleep 0.2; done
-  for pid in $(port_pids "$1" | sort -u); do kill -KILL "$pid" 2>/dev/null || true; done
+  # Only the ones found to be ours; anything else on the port is named by the start, not killed.
+  for pid in "${ours[@]}"; do kill -KILL "$pid" 2>/dev/null || true; done
   sleep 0.5
 }
 
@@ -455,13 +458,13 @@ case "$cmd" in
   stop) need_tools pgrep flock ;;
 esac
 case "$cmd" in
-  start) take_lock; do_start || exit $? ;;
+  start) take_lock; do_start ;;
   stop) take_lock; echo "==> Stopping $GAME_NAME"; do_stop ;;
   restart)
     take_lock
     # Restarting what isn't running is a start.
     if [[ "$(state)" == stopped ]]; then echo "$GAME_NAME wasn't running, so this starts it."; else echo "==> Stopping $GAME_NAME"; do_stop; fi
-    do_start || exit $? ;;
+    do_start ;;
   wait) do_wait "${2:-}" || exit $? ;;
   __run) run_launched "$2" || exit $? ;;
   status) echo "$GAME_NAME:"; do_status || exit $? ;;
