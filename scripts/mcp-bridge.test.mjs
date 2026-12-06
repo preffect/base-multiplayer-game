@@ -1,6 +1,6 @@
 // Tests for scripts/mcp-bridge.mjs, with Node's built-ins only: node --test scripts/mcp-bridge.test.mjs
 // A stand-in game answers MCP over HTTP as the games' stateless /debug-mcp does; the bridge runs as Claude Code runs
-// it, a child process spoken to over stdio. Template-owned; CI runs it (.github/workflows/dev-check.yml).
+// it, a child process spoken to over stdio. Template-owned; CI runs it (.forgejo/workflows/debug-mcp-tools.yml).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

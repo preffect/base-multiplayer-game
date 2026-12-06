@@ -1,0 +1,36 @@
+# The game runs through one origin (./dev.sh): the client's dev server on 4300 proxies the game server's HTTP and
+# WebSocket, allows Coder's app hosts, and the client never hard-codes a localhost URL. Fails a change that breaks
+# any of that, which would leave the game unplayable through a Coder workspace's Dev server button. Template-owned.
+# On this repo's Forgejo runner in the cluster (preffect-home#602), which reaches Forgejo and nothing on the internet,
+# so the commit comes with git alone and no `uses:` action. Only main's code runs there: the runner holds the repo's
+# registry password and buildkitd, so pull requests get no job here (preffect-home#408); it checks main after each
+# merge.
+name: dev-check
+on:
+  push:
+    branches: [main]
+
+jobs:
+  dev-check:
+    runs-on: base-multiplayer-game
+    timeout-minutes: 5
+    steps:
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig" GIT_TERMINAL_PROMPT=0
+          git config --file "$GIT_CONFIG_GLOBAL" "http.$GITHUB_SERVER_URL/.extraHeader" "Authorization: token $TOKEN"
+          git init --quiet src
+          git -C src fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git -C src -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          rm -f "$GIT_CONFIG_GLOBAL"
+      - name: ./dev.sh check --static
+        working-directory: src
+        run: ./dev.sh check --static
+      # dev.sh copes with mistakes: typos, bad arguments, start/stop/restart in the wrong state, two starts at once, a
+      # leftover on the port, a missing or broken dev.conf.
+      - name: bash scripts/dev-sh.test.sh
+        working-directory: src
+        run: bash scripts/dev-sh.test.sh

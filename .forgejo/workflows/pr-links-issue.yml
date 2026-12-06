@@ -1,0 +1,25 @@
+# Hard gate: every PR must close a ticket (docs/WORKFLOW.md §5). Its job is a required status check on main's branch
+# protection on Forgejo, so a PR whose body has no `Closes #N` / `Fixes #N` / `Resolves #N` (or a link to one of this
+# repo's issues) can't merge. It runs main's copy of this file (pull_request_target) and reads only the PR's body from
+# the event, so none of the pull request's own code runs on the repo's runner (preffect-home#408). Edit the body and
+# the check runs again.
+name: pr-links-issue
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  pr-links-issue:
+    runs-on: base-multiplayer-game
+    timeout-minutes: 5
+    steps:
+      - name: Require a closing issue reference in the PR body
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s' "$BODY" | grep -qiE '\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\s+(#[0-9]+|https://(github\.com|forgejo\.preffect-ks\.preffect-home\.net)/preffect/base-multiplayer-game/issues/[0-9]+)'; then
+            echo "OK: PR closes a ticket."
+          else
+            echo "::error::No ticket linked. Every PR must contain 'Closes #<issue>' (docs/WORKFLOW.md §5). Create the ticket first (scripts/forgejo.sh issue create), then edit the PR body."
+            exit 1
+          fi

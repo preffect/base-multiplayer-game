@@ -37,10 +37,14 @@ owned .claude/hooks/test_git_guard.py
 owned scripts/github/setup_project.py
 owned scripts/github/groundwork-issues.json
 owned scripts/github/main-ruleset.json
-owned .github/workflows/pr-links-issue.yml
-owned .github/workflows/image.yml
-owned .github/workflows/claude-hooks.yml
-owned .github/workflows/dev-check.yml
+owned .forgejo/workflows/pr-links-issue.yml
+owned .forgejo/workflows/image.yml
+owned .forgejo/workflows/claude-hooks.yml
+owned .forgejo/workflows/dev-check.yml
+# Every game lives on Forgejo, with GitHub its backup copy: this refuses a commit that brings .github/workflows back.
+owned .forgejo/workflows/no-github-workflows.yml
+# Issues, statuses and pull requests through Forgejo's API, in place of gh.
+owned scripts/forgejo.sh
 owned dev.sh
 owned scripts/dev-check.mjs
 owned scripts/dev-sh.test.sh
@@ -50,7 +54,7 @@ owned scripts/mcp-bridge.test.mjs
 owned scripts/lib/mcp-bridge-server.mjs
 owned scripts/lib/mcp-tool-lists.mjs
 owned scripts/lib/mcp-upstream.mjs
-owned .github/workflows/debug-mcp-tools.yml
+owned .forgejo/workflows/debug-mcp-tools.yml
 owned Dockerfile
 owned .dockerignore
 owned scripts/check-image.sh
@@ -107,6 +111,13 @@ shared .jscpd.json
 shared .mcp.json
 shared dev.conf
 
+# Workflows live in .forgejo/workflows: a game's GitHub copies go.
+retired .github/workflows/pr-links-issue.yml
+retired .github/workflows/image.yml
+retired .github/workflows/claude-hooks.yml
+retired .github/workflows/dev-check.yml
+retired .github/workflows/debug-mcp-tools.yml
+retired .github/workflows/deploy.yml
 retired new-game.sh
 retired presetup.sh
 retired scripts/presetup.test.sh

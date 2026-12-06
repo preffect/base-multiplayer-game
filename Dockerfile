@@ -4,7 +4,7 @@
 # Template-owned: it names no game, only the template's packages/{shared,server,client}.
 ARG NODE_IMAGE=node:24.22.2-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8
 
-FROM ${NODE_IMAGE} AS build
+FROM ${NODE_IMAGE} AS deps
 ENV CI=true
 WORKDIR /app
 # pnpm, pinned by its registry tarball's checksum, inside package.json's engines range.
@@ -19,10 +19,13 @@ COPY packages ./packages
 RUN --mount=type=bind,target=/context for folder in public patches; do \
     if [ -d "/context/$folder" ]; then cp -a "/context/$folder" "./$folder"; fi; \
   done
+RUN pnpm install --frozen-lockfile
+
+FROM deps AS build
 # Built with everything, then installed again with production dependencies only. Angular's build runs one worker,
 # not its default of up to four, each with its own heap: that takes a cold build from about 2.1 GiB to 1.5 GiB, in the
 # same time, so it fits the cluster's 2Gi buildkitd (measured 29 Nov). A Vite client ignores it.
-RUN pnpm install --frozen-lockfile && NG_BUILD_MAX_WORKERS=1 pnpm -r build \
+RUN NG_BUILD_MAX_WORKERS=1 pnpm -r build \
   && rm -rf node_modules packages/*/node_modules && pnpm install --prod --frozen-lockfile --offline
 # What runs: the dependencies, every built package but the client (shared, the server, and any other a game's server
 # imports), and the client's files: Angular's build puts them in dist/browser, Vite's in dist. A package with no
@@ -37,6 +40,17 @@ RUN mkdir -p /out/packages \
      done \
   && if [ -d packages/client/dist/browser ]; then cp -a packages/client/dist/browser /out/client; \
      else cp -a packages/client/dist /out/client; fi
+
+# CI's debug MCP check (.forgejo/workflows/debug-mcp-tools.yml), never part of the image: the game started as an agent
+# starts it (./dev.sh: the server and the client's dev server with the debug MCP), and the bridge's --check that the
+# running game's tool list matches the committed debug-mcp-tools.json. A stage here because the cluster's runners reach
+# no npm; this repo's buildkitd does. It takes the whole context over the installed dependencies (.dockerignore keeps
+# node_modules out). Before the last stage, so the image the platform builds (the last stage) is unchanged.
+FROM deps AS debug-mcp-tools
+RUN apk add --no-cache bash curl lsof
+COPY . .
+RUN bash -c 'set -euo pipefail; source dev.conf; export DEV_PORT=4300 GAME_SERVER_PORT; ./dev.sh; \
+  node scripts/mcp-bridge.mjs --check --wait 900 || { ./dev.sh logs 150; exit 1; }'
 
 FROM ${NODE_IMAGE}
 # The game needs only node: no package manager, and none of their bundled packages' CVEs.

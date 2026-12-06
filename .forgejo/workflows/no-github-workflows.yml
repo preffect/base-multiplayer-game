@@ -1,0 +1,33 @@
+# GitHub is only this repo's backup copy (preffect-home#638): it runs no Actions, and the backup's GitHub App can't push
+# a commit that touches .github/workflows, so a commit that brings that folder back would stop the backup. This fails
+# any push to main, or pull request, whose commit has it. Its workflows live in .forgejo/workflows. A pull request's
+# check runs main's copy of this file (pull_request_target) and reads the commit through Forgejo's API, so none of the
+# pull request's own code runs on the repo's runner (preffect-home#408). main's branch protection also lists .github/**
+# as a protected file pattern. bus-schedule's and voxel-empire's, as they are.
+name: no-github-workflows
+on:
+  push:
+    branches: [main]
+  pull_request_target:
+
+jobs:
+  no-github-workflows:
+    runs-on: base-multiplayer-game
+    timeout-minutes: 5
+    steps:
+      - name: The commit has no .github/workflows
+        env:
+          TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$SHA isn't a commit"; exit 1; }
+          printf 'Authorization: token %s\n' "$TOKEN" >"$RUNNER_TEMP/header"
+          code="$(curl --silent --show-error --max-time 30 --header "@$RUNNER_TEMP/header" --output /dev/null \
+            --write-out '%{http_code}' "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/contents/.github/workflows?ref=$SHA")"
+          rm -f "$RUNNER_TEMP/header"
+          case "$code" in
+            404) echo "$SHA has no .github/workflows" ;;
+            200) echo "::error::$SHA has .github/workflows: GitHub is a backup only, so workflows go in .forgejo/workflows (preffect-home#638)"; exit 1 ;;
+            *) echo "::error::Forgejo answered $code"; exit 1 ;;
+          esac

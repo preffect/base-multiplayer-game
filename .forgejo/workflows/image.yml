@@ -1,0 +1,55 @@
+# Builds the game's prod image on every push to main, on this repo's Forgejo runner in the cluster (preffect-home#602),
+# with the repo's own buildkitd, and checks it runs as the platform's user. It pushes nothing: what deploys is built by
+# preffect-home's main-mover, from main's tip, on a buildkitd of its own (preffect-home docs/runbooks.md, "Forgejo-primary
+# main"), which moves the image's main tag; Argo CD Image Updater deploys it within minutes. scripts/check-image.sh's
+# run checks (health, page, socket, no debug channel, media) need Docker, which the cluster's runners don't have, so
+# they run by hand for now. bus-schedule's, as it is. Only main's code runs here: its runner holds the repo's registry
+# password and buildkitd, so pull requests get no build job (preffect-home#408).
+name: image
+on:
+  push:
+    branches: [main]
+
+jobs:
+  image:
+    runs-on: base-multiplayer-game
+    timeout-minutes: 30
+    steps:
+      - name: Build the image and check its user
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/image"
+          mkdir -p "$work"
+          trap 'rm -rf "$work"' EXIT
+          # The commit, with no actions to fetch: git alone, with the job's own token in a throwaway config.
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_TERMINAL_PROMPT=0
+          git config --file "$GIT_CONFIG_GLOBAL" "http.$GITHUB_SERVER_URL/.extraHeader" "Authorization: token $TOKEN"
+          git init --quiet "$work/src"
+          git -C "$work/src" fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git -C "$work/src" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          rm -f "$GIT_CONFIG_GLOBAL"
+
+          # The repo's buildkitd runs only while it has a job (buildkit-scaler): wait for it, up to 20 minutes.
+          address="${BUILDKIT_HOST#tcp://}" deadline=$((SECONDS + 1200))
+          # shellcheck disable=SC2016 # The inner bash expands them.
+          until timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "${address%:*}" "${address##*:}" 2>/dev/null; do
+            ((SECONDS < deadline)) || { echo "::error::the repo's buildkitd didn't start in 20 minutes"; exit 1; }
+            sleep 2
+          done
+          docker buildx create --name image --driver remote "$BUILDKIT_HOST" --use >/dev/null
+          docker buildx build "$work/src" --output "type=oci,dest=$work/image.tar"
+
+          # The image's own config, from the OCI layout: the platform runs it as 65532:65532.
+          mkdir "$work/oci"
+          tar --extract --file "$work/image.tar" --directory "$work/oci"
+          blob() { echo "$work/oci/blobs/sha256/${1#sha256:}"; }
+          manifest="$(jq --raw-output '.manifests[0].digest' "$work/oci/index.json")"
+          if [[ "$(jq --raw-output .mediaType "$(blob "$manifest")")" == *index* ]]; then
+            manifest="$(jq --raw-output '[.manifests[] | select(.platform.os != "unknown")][0].digest' "$(blob "$manifest")")"
+          fi
+          user="$(jq --raw-output '.config.User' "$(blob "$(jq --raw-output .config.digest "$(blob "$manifest")")")")"
+          [[ "$user" == 65532:65532 ]] || { echo "::error::the image runs as '$user', not the platform's 65532:65532"; exit 1; }
+          echo "built $GITHUB_SHA: runs as $user"

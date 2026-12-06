@@ -5,6 +5,11 @@ template. `CLAUDE.md`, `docs/INIT-GAME.md`, the seeded GitHub issues, and every 
 prompt point here instead of restating these rules. Everything below is done through the
 GitHub API (`gh`, GraphQL) by scripts or agents — **the human never has to click in GitHub's UI.**
 
+> **Games live on the home cluster's Forgejo** (preffect-home#602), not GitHub: CLAUDE.md's "Where it lives, and how
+> changes land" wins where this file differs. The GitHub Project board is replaced by `status/*` labels, `gh` and the
+> `gh`-based scripts named here don't work on a Forgejo repo, and `scripts/forgejo.sh` does issues, statuses, PRs, the
+> `agent-review` mark and the merge. The rules themselves (every PR closes a ticket, a separate reviewer) still hold.
+
 ## 1. Where things live
 
 | What                                | Where                                                                                        |
@@ -80,7 +85,7 @@ in another repo's board.
 Applied as a **ruleset** on the default branch by `scripts/github-setup.sh`:
 
 - a pull request is required — no direct pushes, no force pushes, no branch deletion;
-- **the `pr-links-issue` status check must pass** — `.github/workflows/pr-links-issue.yml` fails
+- **the `pr-links-issue` status check must pass** — `.forgejo/workflows/pr-links-issue.yml` fails
   any PR whose body has no `Closes #N` / `Fixes #N` / `Resolves #N`, so a PR without a ticket
   cannot be merged (this is the hard enforcement of the rule above);
 - **every review thread must be resolved before merge**;
