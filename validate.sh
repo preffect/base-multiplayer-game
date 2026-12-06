@@ -16,7 +16,8 @@
 #   -G PATTERN Grep output for PATTERN
 #   --fresh    Ignore the result cache and re-run (a green result is still stamped)
 #
-# Extra args after -- are passed to the underlying command (and disable the result cache).
+# Extra args after -- are passed to the underlying command (and disable the result cache). For test and typecheck that
+# is `pnpm -r`, so they reach every package's script, not one package: there is no per-package filter (#52).
 #
 # Result cache (docs/ENGINEERING.md §1): a green run is stamped under
 # $HOME/.cache/<slug>-validate/<tree>.<command> (override the directory with VALIDATE_CACHE_DIR),
@@ -29,7 +30,6 @@
 #   ./validate.sh test                    # run all tests
 #   ./validate.sh typecheck -t20          # typecheck, show last 20 lines
 #   ./validate.sh lint -G 'error'         # lint, grep for pattern
-#   ./validate.sh test -- --filter shared # test only shared package
 #   ./validate.sh all -t30               # run all, tail 30 lines each
 
 TAIL_N=""
