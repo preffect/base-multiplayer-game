@@ -27,9 +27,14 @@ jobs:
           # The commit, with no actions to fetch: git alone, with the job's own token in a throwaway config.
           export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_TERMINAL_PROMPT=0
           git config --file "$GIT_CONFIG_GLOBAL" "http.$GITHUB_SERVER_URL/.extraHeader" "Authorization: token $TOKEN"
-          git init --quiet "$work/src"
-          git -C "$work/src" fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git -C "$work/src" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          # The source tree alone with umask 022, as main-mover's checkout is: the build keeps each file's mode, so under
+          # 077 every file is 0600, and a non-root stage or the image's user 65532 can't read it (preffect-home#695).
+          (
+            umask 022
+            git init --quiet "$work/src"
+            git -C "$work/src" fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+            git -C "$work/src" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          )
           rm -f "$GIT_CONFIG_GLOBAL"
 
           # The repo's buildkitd runs only while it has a job (buildkit-scaler): wait for it, up to 20 minutes.
@@ -39,6 +44,15 @@ jobs:
             ((SECONDS < deadline)) || { echo "::error::the repo's buildkitd didn't start in 20 minutes"; exit 1; }
             sleep 2
           done
+          # Signed in to the registry as the repo's ci user, in a throwaway Docker config: buildkitd fetches the base
+          # images through the registry's mirrors, which refuse an anonymous read, and it can't reach the outside
+          # registries itself (pixal3d-shape#25).
+          export DOCKER_CONFIG="$work/docker"
+          mkdir -p "$DOCKER_CONFIG"
+          auth="$(printf '%s:%s' "$REGISTRY_USERNAME" "$(<"$REGISTRY_PASSWORD_FILE")" | base64 --wrap=0)"
+          jq --null-input --arg registry "$REGISTRY" --arg auth "$auth" '{auths: {($registry): {auth: $auth}}}' \
+            >"$DOCKER_CONFIG/config.json"
+          unset auth
           docker buildx create --name image --driver remote "$BUILDKIT_HOST" --use >/dev/null
           docker buildx build "$work/src" --output "type=oci,dest=$work/image.tar"
 

@@ -73,6 +73,15 @@ jobs:
         working-directory: src
         run: |
           set -euo pipefail
+          # Signed in to the registry as the repo's ci user, in a throwaway Docker config: buildkitd fetches the base
+          # images through the registry's mirrors, which refuse an anonymous read, and it can't reach the outside
+          # registries itself (pixal3d-shape#25).
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker"
+          (umask 077 && mkdir -p "$DOCKER_CONFIG")
+          auth="$(printf '%s:%s' "$REGISTRY_USERNAME" "$(<"$REGISTRY_PASSWORD_FILE")" | base64 --wrap=0)"
+          jq --null-input --arg registry "$REGISTRY" --arg auth "$auth" '{auths: {($registry): {auth: $auth}}}' \
+            >"$DOCKER_CONFIG/config.json"
+          unset auth
           docker buildx create --name mcp --driver remote "$BUILDKIT_HOST" --use >/dev/null
           # Nothing is pushed or kept: the stage's last step is the check, and its log is the result. A commit that
           # changes none of the stage's inputs reuses its cached pass.
