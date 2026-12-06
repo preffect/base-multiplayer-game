@@ -11,7 +11,8 @@
 #   scripts/forgejo.sh pr create TITLE [BODY]       a pull request from the current branch into main
 #   scripts/forgejo.sh pr view N                    state, head commit, its statuses and whether it can merge
 #   scripts/forgejo.sh pr review N COMMIT SUMMARY   the REVIEWER only: agent-review passed on COMMIT (the PR's head)
-#   scripts/forgejo.sh pr merge N                   merges it once main's required checks pass on its head
+#   scripts/forgejo.sh pr merge N                   merges it at its head now if main's required checks pass there,
+#                                                   else once they do (preffect-home#720)
 #   scripts/forgejo.sh api METHOD PATH [JSON]       anything else: /api/v1 + PATH, e.g. GET /repos/preffect/base-multiplayer-game
 # The token: in a Coder workspace, a fresh one from Coder's Forgejo link on each call (`coder external-auth
 # access-token forgejo`, short-lived, refreshed by Coder); elsewhere FORGEJO_TOKEN. It's sent as a header from a file
@@ -129,29 +130,56 @@ $5" '{body: $body}')" | jq --raw-output .html_url)"
     [[ "$now" == "$head" ]] || die "#$3 moved on to $now meanwhile: review that commit too"
     ;;
   "pr merge")
-    # Merges at the head it reads, so a push in between makes Forgejo refuse rather than merge unreviewed code; main's
-    # protection refuses it too until no-github-workflows and agent-review pass on that head.
+    # At the head it reads, so a push in between makes Forgejo refuse rather than merge unreviewed code. Forgejo v15's
+    # merge_when_checks_succeed always only schedules (201), and a scheduled merge fires only on a commit status that
+    # arrives after it, so a PR whose required checks already passed would wait forever (preffect-home#720). So it schedules first,
+    # then tries the merge now: main's protection refuses that until every required context passes on the head, and
+    # then the schedule stands, to fire on the last check's status; a check that lands in between fires it too.
     number "${3:-}"
-    head="$(api GET "/repos/$REPO/pulls/$3" | jq --raw-output .head.sha)"
-    # Forgejo answers "Please try again later" while it rechecks the PR after a push or a status: wait that out.
-    for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
-      if answer="$(api POST "/repos/$REPO/pulls/$3/merge" "$(jq --null-input --arg head "$head" \
-           '{Do: "merge", head_commit_id: $head, delete_branch_after_merge: true}')" 2>&1)"; then
-        echo "#$3 merged at $head"
-        exit 0
-      fi
-      [[ "$answer" == *"try again later"* && "$attempt" != 12 ]] || break
-      sleep 5
-    done
-    echo "$answer" >&2
-    die "Forgejo refused the merge: scripts/forgejo.sh pr view $3 shows which check hasn't passed"
+    pr="$3"
+    head="$(api GET "/repos/$REPO/pulls/$pr" | jq --raw-output .head.sha)"
+    # merge_call JSON: POSTs the merge, setting code and said. Forgejo answers "Please try again later" while it rechecks
+    # the PR after a push or a status: wait that out.
+    merge_call() {
+      local attempt answer secret
+      for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        secret="$(token)" || exit 1
+        printf 'Authorization: token %s\n' "$secret" >"$header"
+        answer="$(mktemp)"
+        code="$(curl --silent --show-error --max-time 60 --header "@$header" --header 'Accept: application/json' \
+          --header 'Content-Type: application/json' --data-binary "$1" --output "$answer" --write-out '%{http_code}' \
+          "$FORGEJO_URL/api/v1/repos/$REPO/pulls/$pr/merge")" || code=000
+        said="$(cat "$answer")"; rm -f "$answer"
+        [[ "$said" == *"try again later"* && "$attempt" != 12 ]] || return 0
+        sleep 5
+      done
+    }
+    merged() { [[ "$(api GET "/repos/$REPO/pulls/$pr" | jq --raw-output .merged)" == true ]]; }
+    merge_call "$(jq --null-input --arg head "$head" \
+      '{Do: "merge", head_commit_id: $head, merge_when_checks_succeed: true, delete_branch_after_merge: true}')"
+    case "$code" in
+      200) echo "#$pr merged at $head"; exit 0 ;;
+      201|409) ;;  # scheduled now, or already
+      *) echo "$said" >&2; die "Forgejo refused to schedule the merge ($code)" ;;
+    esac
+    merge_call "$(jq --null-input --arg head "$head" '{Do: "merge", head_commit_id: $head, delete_branch_after_merge: true}')"
+    if [[ "$code" == 200 ]] || merged; then
+      # The schedule's job is done; Forgejo may already have dropped it.
+      api DELETE "/repos/$REPO/pulls/$pr/merge" >/dev/null 2>&1 || true
+      echo "#$pr merged at $head"; exit 0
+    fi
+    if [[ "$code" == 405 ]]; then
+      echo "#$pr merges at $head once main's required checks pass (scripts/forgejo.sh pr view $pr)"; exit 0
+    fi
+    echo "$said" >&2
+    die "Forgejo refused the merge ($code), though it's scheduled: scripts/forgejo.sh pr view $pr shows which check hasn't passed"
     ;;
   "api "*)
     [[ -n "${3:-}" ]] || die "api METHOD PATH [JSON]"
     api "$2" "$3" "${4:-}"
     ;;
   *)
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac
