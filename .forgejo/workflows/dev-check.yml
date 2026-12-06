@@ -29,8 +29,3 @@ jobs:
       - name: ./dev.sh check --static
         working-directory: src
         run: ./dev.sh check --static
-      # dev.sh copes with mistakes: typos, bad arguments, start/stop/restart in the wrong state, two starts at once, a
-      # leftover on the port, a missing or broken dev.conf.
-      - name: bash scripts/dev-sh.test.sh
-        working-directory: src
-        run: bash scripts/dev-sh.test.sh

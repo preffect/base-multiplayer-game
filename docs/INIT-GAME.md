@@ -10,7 +10,7 @@ Your job in this session is **NOT to write game code**. It is to:
 1. Read this prompt and the wiring notes below so you understand every extension point.
 2. **Interview the user** with the focused questions in the "Interview" section.
 3. Once every question is answered, **produce two things**: `docs/GAME-DESIGN.md` (what the game IS —
-   decisions, numbers, contracts) and the **first build epic with its tickets on GitHub** (what
+   decisions, numbers, contracts) and the **first build epic with its tickets as Forgejo issues** (what
    gets built first, one ticket per unit of work with exact file paths and interfaces).
    Planning lives in issues, never in a markdown plan.
 4. Remove this prompt and the "START HERE" banner (section 8).
@@ -163,7 +163,7 @@ assets or art direction? 12. MCP: which game-state details should Claude be able
 settled (constants named as they will appear in `packages/shared/src/constants/*`). It states
 decisions, not tasks.
 
-**The first build epic** (`gh issue create`, labels from `docs/WORKFLOW.md` §2, milestone
+**The first build epic** (`scripts/forgejo.sh issue create`, as CLAUDE.md's "Where it lives, and how changes land" says; labels from `docs/WORKFLOW.md` §2, milestone
 "M2 First playable"; link tickets as sub-issues with ONE batched `addSubIssue` GraphQL request)
 scopes only the first playable slice. One ticket per unit of work, in this order, each carrying
 the exact file paths, interfaces and acceptance criteria from sections 2–4 and 7:
