@@ -5,7 +5,8 @@
 # where its data goes, lists test values in scripts/check-image.env (KEY=value lines), which the run takes. Every
 # audio file the client's index.json and manifest.json files name must be in the image (scripts/check-media.mjs); a
 # game whose manifests run ahead of its generated audio sets MEDIA_CHECK=report there to only warn.
-# Template-owned. CI runs it (.github/workflows/image.yml); it needs Docker, so not inside a dev pod.
+# Template-owned. It needs Docker, which neither a dev pod nor the cluster's Forgejo runners have, so it runs by hand
+# (.forgejo/workflows/image.yml builds the image and checks its user).
 #
 #   scripts/check-image.sh [image name]
 set -euo pipefail

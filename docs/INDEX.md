@@ -75,13 +75,13 @@ and read only that line range (`sed -n 'start,endp' docs/FILE.md`). Regenerate a
 - **Handoffs and artifacts** (L154–167): These names supersede the ones in ticket #18: balance lives with the other constants (`data/` is git-ignored runtime state, so `data/balance.json` cannot be a reviewed artifact), and the design document is `docs/GAME-DESIGN.md` as the design tickets name it.
 - **Definition of Done (per ticket)** (L168–172): `docs/ENGINEERING.md` Definition of Done, plus: the PR closed the ticket, every review thread is resolved, docs describing the behaviour were updated in the same PR, and (for anything visible or playable) the PR carries evidence from graphics-qa or gameplay-qa.
 
-## WORKFLOW.md (150 lines)
+## WORKFLOW.md (155 lines)
 
-- **Workflow — GitHub issues, project board, reviews** (L1–150): The single source of truth for how work is tracked and merged in a game built from this template.
-- **1. Where things live** (L8–23): GitHub stores Projects under the user/org, not inside the repo; the project is _linked_ to the repo so it appears in the repo's Projects tab and only holds this repo's issues.
-- **2. Labels (category), Status (stage), assignee (ball in court)** (L24–43): design, architecture, gameplay, graphics, networking, ui, audio, qa, docs), `role:*` (the agent role that owns it), `priority:p0|p1|p2`, `epic`, `roadmap`, `needs-decision`, `pending`.
-- **3. Milestones and epics** (L44–59): gates, testing foundations) and `M1 Design` (design docs, architecture, build plan).
-- **4. Keeping the board in sync (no UI workflows)** (L60–71): The Project's UI-only automations (auto-add, auto-close) are replaced by `scripts/project-sync.sh`, which is idempotent and safe to run any time:
-- **5. Branch and PR rules** (L72–95): Every piece of work starts as a ticket — no exceptions, including template and tooling work.
-- **6. Review process (every PR)** (L96–135): and config live, test plan.
-- **7. Scripts** (L136–150): `gh` needs the `repo` and `project` scopes (`gh auth refresh -h github.com -s project,read:project`).
+- **Workflow — GitHub issues, project board, reviews** (L1–155): The single source of truth for how work is tracked and merged in a game built from this template.
+- **1. Where things live** (L13–28): GitHub stores Projects under the user/org, not inside the repo; the project is _linked_ to the repo so it appears in the repo's Projects tab and only holds this repo's issues.
+- **2. Labels (category), Status (stage), assignee (ball in court)** (L29–48): design, architecture, gameplay, graphics, networking, ui, audio, qa, docs), `role:*` (the agent role that owns it), `priority:p0|p1|p2`, `epic`, `roadmap`, `needs-decision`, `pending`.
+- **3. Milestones and epics** (L49–64): gates, testing foundations) and `M1 Design` (design docs, architecture, build plan).
+- **4. Keeping the board in sync (no UI workflows)** (L65–76): The Project's UI-only automations (auto-add, auto-close) are replaced by `scripts/project-sync.sh`, which is idempotent and safe to run any time:
+- **5. Branch and PR rules** (L77–100): Every piece of work starts as a ticket — no exceptions, including template and tooling work.
+- **6. Review process (every PR)** (L101–140): and config live, test plan.
+- **7. Scripts** (L141–155): `gh` needs the `repo` and `project` scopes (`gh auth refresh -h github.com -s project,read:project`).

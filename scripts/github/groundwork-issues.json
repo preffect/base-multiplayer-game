@@ -224,7 +224,7 @@
       "title": "Validation gate and CI: validate.sh all = lint + duplication + typecheck + unit + integration + gameplay + coverage; GitHub Actions job `validate`",
       "milestone": "M0 Setup",
       "labels": ["area:testing", "area:quality", "priority:p1", "role:devops"],
-      "body": "Extend `./validate.sh` so `all` runs every gate and prints one summary table; add `.github/workflows/validate.yml` (job name **`validate`**) running it on PRs with a pnpm cache. Then C3 makes it required.\n\n**Acceptance:** the check appears on a PR and fails on a seeded violation."
+      "body": "Extend `./validate.sh` so `all` runs every gate and prints one summary table; add `.forgejo/workflows/validate.yml` (job name **`validate`**) running it on PRs with a pnpm cache. Then C3 makes it required.\n\n**Acceptance:** the check appears on a PR and fails on a seeded violation."
     },
     {
       "key": "E6",

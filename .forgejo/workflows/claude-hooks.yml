@@ -1,0 +1,28 @@
+# Tests the Claude Code hooks in .claude/hooks, such as git_guard.py, which blocks destructive git commands. On this
+# repo's Forgejo runner in the cluster (preffect-home#602), whose image has python3, with no `uses:` action. Only
+# main's code runs there (preffect-home#408), so it checks main after each merge.
+name: claude-hooks
+on:
+  push:
+    branches: [main]
+    paths: [.claude/hooks/**, .forgejo/workflows/claude-hooks.yml]
+
+jobs:
+  test:
+    runs-on: base-multiplayer-game
+    timeout-minutes: 5
+    steps:
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig" GIT_TERMINAL_PROMPT=0
+          git config --file "$GIT_CONFIG_GLOBAL" "http.$GITHUB_SERVER_URL/.extraHeader" "Authorization: token $TOKEN"
+          git init --quiet src
+          git -C src fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git -C src -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          rm -f "$GIT_CONFIG_GLOBAL"
+      - name: The hooks' tests
+        working-directory: src
+        run: python3 -B -m unittest discover --start-directory .claude/hooks --verbose

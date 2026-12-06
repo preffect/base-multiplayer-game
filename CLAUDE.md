@@ -9,7 +9,7 @@
 > 👉 **Read [`docs/INIT-GAME.md`](./docs/INIT-GAME.md) and follow it.**
 >
 > It interviews the user about the game, then produces `docs/GAME-DESIGN.md` and the game's first
-> build epic + tickets on GitHub (planning lives in issues, not in files). **Do NOT start
+> build epic + tickets as Forgejo issues (planning lives in issues, not in files). **Do NOT start
 > editing game source files yet.** When it is done it removes itself and this banner.
 
 > **Build environment — work INSIDE the devcontainer.** Assume every command here (and in
@@ -97,9 +97,22 @@ unprivileged pod from a shared image with no Docker inside. The devcontainer kee
 it; a script that needs to know it is inside either one uses `in_container` from
 `scripts/lib/identity.sh`.
 
-## Project workflow (GitHub issues, board, reviews)
+## Where it lives, and how changes land
 
-**Planning lives in GitHub issues** — epics, tickets, roadmaps, task lists. Files under `docs/`
+- **The repo lives on the home cluster's Forgejo** (`https://forgejo.preffect-ks.preffect-home.net`, under `preffect/`; the `origin` remote): clone, branches, issues and pull requests are there. GitHub, if the repo has a copy there, is a backup only, pushed by the home cluster: never push to it, and its issues are off. Workflows go in `.forgejo/workflows/` and run on the repo's own runner in the cluster (a commit that adds `.github/workflows/` is refused). `scripts/forgejo.sh` does what `gh` did (issues, statuses, pull requests, their review mark and merge, the API); `gh` doesn't work on the repo, so the `gh`-based helpers below (`scripts/project-sync.sh`, `issue-status.sh`, `pr-threads.sh`, `land-pr.sh`, `github-setup.sh`) and the GitHub Project board are retired until they're ported: this section wins over `docs/WORKFLOW.md` and `docs/TEAM.md` where they differ. A repo that moved from GitHub keeps GitHub's issue numbers, so `#N` still means the same issue; its GitHub pull requests stay there, as closed `[GitHub PR]` placeholders on Forgejo.
+- **`main` takes changes only through a pull request** (the owner's decision, preffect-home#253). Forgejo's protection on `main` refuses every push, from anyone, and merges a PR only once its required checks pass on its head: **`agent-review`** and, on a repo with runners, `no-github-workflows` and `pr-links-issue` (the body closes a ticket, `docs/WORKFLOW.md` §5). So, once `./validate.sh` is green:
+  1. Work on a branch of your own, in a worktree of your own (`git worktree add -b <branch> ../<repo>-<branch> origin/main`), never on `main`. `Closes #N` in the PR's body (every PR closes a ticket).
+  2. Push the branch to Forgejo (`git push -u origin <branch>`) and open the PR: `scripts/forgejo.sh pr create "<title>" "<what and why, the validation run, Closes #N>"`.
+  3. **A separate reviewer subagent**, never the author, reviews the PR at its head commit (`scripts/forgejo.sh pr view N`, then the diff against this file's rules and `.github/PULL_REQUEST_TEMPLATE.md`). If it passes, the reviewer runs `scripts/forgejo.sh pr review N <head commit> "<what it checked and found>"`, which comments and sets `agent-review` to success on that commit. It refuses a commit that isn't the PR's head; a push after the review needs a new review. Findings go back to the author, who fixes them on the branch.
+  4. Merge it: `scripts/forgejo.sh pr merge N` (Forgejo refuses until the checks pass on the head; `pr view N` shows them). No owner approval is needed: the agent merges once the review passes. For a deployed game, preffect-home's main-mover then builds `main` and Argo CD Image Updater deploys it to the LAN game within minutes.
+
+  Forgejo won't let you approve your own PR, and the reviewer signs in as the same person, so the review is the `agent-review` commit status, as on preffect-home. Never set it yourself on your own PR, or with `scripts/forgejo.sh api`.
+
+- **Issues are the backlog**, with a status as a `status/*` label (`todo`, `in-progress`, `requires-human-action`, `done`; `scripts/forgejo.sh issue list`), in place of the GitHub board's Status. Set **in-progress** when you start (`scripts/forgejo.sh status N in-progress`), comment what landed and what's left when you stop partway (`scripts/forgejo.sh issue comment N …`), and close it once its PR merges (`scripts/forgejo.sh issue close N "<PR, merge commit and evidence>"`, which also sets **done**). A decision or blocker for the owner gets **requires-human-action** with the question in a comment. New issues: `scripts/forgejo.sh issue create` (sets **todo**).
+
+## Project workflow (Forgejo issues, reviews)
+
+**Planning lives in Forgejo issues** ("Where it lives, and how changes land", above, wins where this differs) — epics, tickets, roadmaps, task lists. Files under `docs/`
 hold what is decided (design, architecture, standards, process), never what is planned; a
 document with a to-do list in it is a ticket that was filed in the wrong place.
 

@@ -1,0 +1,79 @@
+# The debug MCP bridge (scripts/mcp-bridge.mjs), which .mcp.json gives Claude Code: its own tests, and the committed
+# tool list it serves while the game is down (debug-mcp-tools.json), which must match what the running game serves.
+# Template-owned. On this repo's Forgejo runner in the cluster (preffect-home#602), which reaches Forgejo, the
+# registry and the repo's buildkitd, and nothing on the internet: so no `uses:` actions, the bridge's tests run on the
+# Node the runner image carries, and the tool list is checked inside a build on the repo's buildkitd (the Dockerfile's
+# debug-mcp-tools stage), which reaches npm for `pnpm install` as the prod build does. Only main's code runs there
+# (preffect-home#408).
+name: debug-mcp-tools
+on:
+  push:
+    branches: [main]
+
+jobs:
+  bridge:
+    runs-on: base-multiplayer-game
+    timeout-minutes: 5
+    steps:
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig" GIT_TERMINAL_PROMPT=0
+          git config --file "$GIT_CONFIG_GLOBAL" "http.$GITHUB_SERVER_URL/.extraHeader" "Authorization: token $TOKEN"
+          git init --quiet src
+          git -C src fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git -C src -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          rm -f "$GIT_CONFIG_GLOBAL"
+      - name: The bridge's tests
+        working-directory: src
+        run: |
+          set -euo pipefail
+          # The newest Node the runner image carries for its own actions (its externals), 22 or later: the job can't
+          # download one.
+          node=""
+          for candidate in $(ls -d /home/runner/externals/node*/bin/node 2>/dev/null | sort -V -r) "$(command -v node || true)"; do
+            [[ -x "$candidate" ]] || continue
+            # One that can't run here is skipped: the image also carries node*_alpine, built for musl, which this
+            # glibc image can't execute (exit 127), and sorts before the glibc build of the same version.
+            major="$("$candidate" -p 'process.versions.node.split(".")[0]' 2>/dev/null)" || continue
+            if ((major >= 22)); then node="$candidate"; break; fi
+          done
+          [[ -n "$node" ]] || { echo "::error::the runner image has no Node 22 or later (externals: $(ls /home/runner/externals 2>/dev/null | tr '\n' ' '))"; exit 1; }
+          echo "Node $("$node" --version) at $node"
+          "$node" --test scripts/mcp-bridge.test.mjs
+
+  tool-list:
+    runs-on: base-multiplayer-game
+    timeout-minutes: 40
+    steps:
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig" GIT_TERMINAL_PROMPT=0
+          git config --file "$GIT_CONFIG_GLOBAL" "http.$GITHUB_SERVER_URL/.extraHeader" "Authorization: token $TOKEN"
+          git init --quiet src
+          git -C src fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git -C src -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          rm -f "$GIT_CONFIG_GLOBAL"
+      - name: Wait for the repo's buildkitd
+        run: |
+          set -euo pipefail
+          # It runs only while the repo has a job (buildkit-scaler): wait for it, up to 20 minutes.
+          address="${BUILDKIT_HOST#tcp://}" deadline=$((SECONDS + 1200))
+          # shellcheck disable=SC2016 # The inner bash expands them.
+          until timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "${address%:*}" "${address##*:}" 2>/dev/null; do
+            ((SECONDS < deadline)) || { echo "::error::the repo's buildkitd didn't start in 20 minutes"; exit 1; }
+            sleep 2
+          done
+      - name: The running game serves debug-mcp-tools.json's tools
+        working-directory: src
+        run: |
+          set -euo pipefail
+          docker buildx create --name mcp --driver remote "$BUILDKIT_HOST" --use >/dev/null
+          # Nothing is pushed or kept: the stage's last step is the check, and its log is the result. A commit that
+          # changes none of the stage's inputs reuses its cached pass.
+          docker buildx build . --target debug-mcp-tools --output type=cacheonly --progress plain
